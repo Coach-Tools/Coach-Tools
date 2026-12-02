@@ -190,6 +190,33 @@ with sync_playwright() as pw:
         check(bottom <= h, f'{name}: Log button visible without scrolling ({bottom:.0f} <= {h})')
     ctx2.close()
 
+    # --- pitcher page: all pens + totals for a date range
+    page.goto(BASE + '/'); page.wait_for_selector('#vHome:not(.hide)')
+    page.click('#toRoster'); page.wait_for_selector('#vRoster:not(.hide)')
+    page.click('#plist button:has-text("Jake Miller")'); page.wait_for_selector('#vPitcher:not(.hide)')
+    dbp = mockdb(page); jake = [x for x in dbp['players'] if x['first_name'] == 'Jake'][0]
+    jpens = [x for x in dbp['bullpen_sessions'] if x['player_id'] == jake['id']]
+    jpitches = [q for q in dbp['bullpen_pitches'] if q['session_id'] in {x['id'] for x in jpens}]
+    check(page.inner_text('#anTitle') == '#21 Jake Miller', 'roster tap opens the pitcher page')
+    check(page.locator('#anPens button').count() == len(jpens) and len(jpens) >= 1, f'pitcher page lists all his pens ({page.locator("#anPens button").count()} vs {len(jpens)} in database)')
+    st_txt = page.inner_text('#anStats')
+    check(f'{len(jpitches)}\nPitches' in st_txt, f'totals count every pitch across pens ({st_txt!r}, expected {len(jpitches)})')
+    check(page.locator('#anTab tr').count() >= 2, 'per pitch type table shows')
+    page.click('#anRange button[data-r="7"]')
+    check(page.locator('#anPens button').count() == len(jpens), 'Last 7 days includes today\'s pens')
+    page.fill('#anFrom', '2030-01-01'); page.dispatch_event('#anFrom', 'change')
+    check('No pens in this date range' in page.inner_text('#anPens') and '0\nPens' in page.inner_text('#anStats'), 'custom date range with no pens shows zero')
+    page.click('#anRange button[data-r="all"]')
+    page.screenshot(path=f'{SHOTS}/09-pitcher-page.png', full_page=True)
+    page.click('#anPens button:nth-child(1)'); page.wait_for_selector('#vSum:not(.hide)')
+    page.click('#hDone'); page.wait_for_selector('#vPitcher:not(.hide)')
+    check(True, 'Done on a pen summary returns to the pitcher page')
+    page.click('#anEdit'); page.wait_for_selector('#vRoster:not(.hide)')
+    check(page.input_value('#pFirst') == 'Jake' and page.inner_text('#pfHead') == 'Edit pitcher', 'Edit pitcher opens the roster editor for him')
+    page.click('#pCancel')
+    page.click('#plist button:has-text("Jake Miller")'); page.wait_for_selector('#vPitcher:not(.hide)'); page.click('#hDone')
+    page.wait_for_selector('#vRoster:not(.hide)'); check(True, 'Done on the pitcher page returns to the roster')
+
     # --- charter login for the bullpen iPad
     page.goto(BASE + '/'); page.wait_for_selector('#vHome:not(.hide)')
     page.click('#toTeam'); page.fill('#iEmail', 'bullpen@parkview.test'); page.select_option('#iRole', 'charter')

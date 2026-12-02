@@ -35,6 +35,17 @@ const TEMPLATE = `
   <div class="bar"><button id="copy">Copy CSV</button><button id="sDel">Delete pen</button></div>
   <p class="note" id="copied"></p>
 </section>
+<section id="vPitcher" class="hide">
+  <div class="card sumcard"><div class="sname"><h2 id="anTitle"></h2><button class="sm" id="anEdit">Edit pitcher</button></div>
+    <p class="note" id="anSub" style="margin:2px 0 10px"></p>
+    <div class="seg" id="anRange" style="margin-bottom:8px"><button data-r="all">All</button><button data-r="7">7 days</button><button data-r="30">30 days</button><button data-r="90">90 days</button></div>
+    <div class="row2"><div><label for="anFrom">From</label><input type="date" id="anFrom"></div><div><label for="anTo">To</label><input type="date" id="anTo"></div></div>
+    <div class="stats one" id="anStats" style="margin-top:12px"></div></div>
+  <div class="chips" id="anF" style="margin-bottom:10px"></div>
+  <div class="fig"><svg id="anZone" viewBox="0 0 ${W} ${H}" role="img" aria-label="Every pitch in this date range"></svg></div>
+  <div class="card" style="margin-top:14px"><h2>By pitch type</h2><div class="scroll"><table id="anTab"></table></div><p class="note" id="anNote"></p></div>
+  <div class="card"><h2>Pens</h2><div class="list" id="anPens"></div></div>
+</section>
 <div class="sheet hide" id="sheet" role="dialog" aria-modal="true" aria-labelledby="shH">
   <div class="sheetin"><h2 id="shH">Who is pitching?</h2><p class="note" id="shN" style="margin:0 0 10px"></p>
   <div class="list" id="shL"></div><button id="shX" style="width:100%">Cancel</button></div>
@@ -54,6 +65,10 @@ const TEMPLATE = `
  *  exit()          back to the shell's home screen
  *  canEdit(session)   may this user change this pen (e.g. the pitcher)?
  *  canDelete(session) may this user delete this pen?
+ *  sessions()      -> every pen on this device for the team (for the pitcher page)
+ *  isStaff()       -> owner/coach (shows "Edit pitcher")
+ *  editPlayer(id)  open the shell's roster editor for a pitcher
+ *  back()          leave the pitcher page (shell's roster)
  */
 export function createBullpen(deps) {
   deps.root.insertAdjacentHTML('beforeend', TEMPLATE);
@@ -288,8 +303,9 @@ export function createBullpen(deps) {
   $('sWho').onclick = () => pickPitcher(sumSess, renderSum);
 
   // ---------- summary
-  function openSummary(s) {
-    sumSess = s; sumF = null; COL = colors();
+  let sumBack = null;
+  function openSummary(s, opts = {}) {
+    sumSess = s; sumF = null; COL = colors(); sumBack = opts.back || null;
     sumPitches = (s._pitches || []).map(rowToPitch).sort((a, b) => a.seq - b.seq);
     const types = [...new Set(sumPitches.map(p => p.type))];
     $('sF').innerHTML = ['All', ...types].map(t => `<button data-f="${esc(t)}" style="border-color:${COL[t] || '#888'}">${esc(t)}</button>`).join('');
@@ -301,7 +317,7 @@ export function createBullpen(deps) {
   }
   function renderSum() {
     const s = sumSess, pl = deps.player(s.player_id) || {}, k = stats(sumPitches), zoneMode = s.target_mode === 'zone';
-    deps.setHeader({ titleHtml: 'Pen summary', metaHtml: '<button class="hbtn" id="hDone">Done</button>', done: deps.exit });
+    deps.setHeader({ titleHtml: 'Pen summary', metaHtml: '<button class="hbtn" id="hDone">Done</button>', done: sumBack || deps.exit });
     $('sTitle').textContent = pname(pl);
     $('sSub').textContent = [new Date(s.session_date + 'T12:00').toLocaleDateString(), pl.throws ? pl.throws + 'HP' : '', s.pen_type !== 'Bullpen' ? s.pen_type : '',
       s.velo_enabled ? s.velo_source : '', s.intended_enabled ? (zoneMode ? 'Zone targets' : 'Spot targets') : ''].filter(Boolean).join(' · ');
@@ -335,8 +351,73 @@ export function createBullpen(deps) {
   let delArm = null;
   $('sDel').onclick = () => {
     if (!delArm) { $('sDel').textContent = 'Tap again to delete'; delArm = setTimeout(() => { delArm = null; $('sDel').textContent = 'Delete pen'; }, 3000); return; }
-    clearTimeout(delArm); delArm = null; deps.remove(sumSess); deps.exit();
+    clearTimeout(delArm); delArm = null; deps.remove(sumSess); (sumBack || deps.exit)();
   };
 
-  return { startChart, openSummary, isCharting: () => !!cur };
+  // ---------- pitcher page: every pen for one pitcher, totals for any date range
+  const iso = d => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+  let anId = null, anF = null, anRangeKey = 'all';
+  function openPitcher(playerId) {
+    anId = playerId; anF = null; COL = colors();
+    if (!anRangeKey) anRangeKey = 'all';
+    setRange(anRangeKey);
+    deps.show('vPitcher'); renderPitcher();
+  }
+  function setRange(key) {
+    anRangeKey = key;
+    if (key === 'all') { $('anFrom').value = ''; $('anTo').value = ''; }
+    else { const d = new Date(); $('anTo').value = iso(d); d.setDate(d.getDate() - (+key - 1)); $('anFrom').value = iso(d); }
+  }
+  function penStats(s) {
+    const ps = (s._pitches || []).map(rowToPitch);
+    return { ps, k: stats(ps) };
+  }
+  function renderPitcher() {
+    const pl = deps.player(anId) || {};
+    const from = $('anFrom').value, to = $('anTo').value;
+    const all = deps.sessions().filter(s => s.player_id === anId && s._done !== false);
+    const pens = all.filter(s => (!from || s.session_date >= from) && (!to || s.session_date <= to))
+      .sort((a, b) => (b.session_date + (b.created_at || b._t || '')).localeCompare(a.session_date + (a.created_at || a._t || '')));
+    const ps = pens.flatMap(s => (s._pitches || []).map(rowToPitch));
+    const k = stats(ps);
+    deps.setHeader({ titleHtml: 'Pitcher', metaHtml: '<button class="hbtn" id="hDone">Done</button>', done: deps.back });
+    $('anTitle').textContent = pname(pl);
+    $('anEdit').classList.toggle('hide', !deps.isStaff());
+    $('anSub').textContent = [pl.throws ? pl.throws + 'HP' : '', pl.grad_year ? 'Class of ' + pl.grad_year : '', `${all.length} ${all.length === 1 ? 'pen' : 'pens'} total`].filter(Boolean).join(' · ');
+    for (const b of $('anRange').children) b.setAttribute('aria-pressed', b.dataset.r === anRangeKey);
+    const anyVelo = ps.some(p => p.velo), anyTarget = ps.some(p => p.t);
+    const cells = [[pens.length, pens.length === 1 ? 'Pen' : 'Pens'], [k.n, 'Pitches'], [k.sp + '%', 'Strike %']];
+    if (anyVelo) cells.push([k.top, 'Top velo']);
+    if (anyTarget) cells.push([k.miss + '"', 'Avg miss'], [k.on, 'On target']);
+    $('anStats').innerHTML = cells.map(([b, l]) => `<div><b>${esc(b)}</b>${l}</div>`).join('');
+    $('anNote').textContent = anyTarget ? 'On target = landed in the target zone (zone pens) or within 6 in of the spot (spot pens). Miss = inches outside the target.' : '';
+    // pitch type filter + plot
+    const types = [...new Set(ps.map(p => p.type))];
+    if (anF && !types.includes(anF)) anF = null;
+    $('anF').innerHTML = ps.length ? ['All', ...types].map(t => `<button data-f="${esc(t)}" style="border-color:${COL[t] || '#888'}">${esc(t)}</button>`).join('') : '';
+    $('anF').style.gridTemplateColumns = `repeat(${types.length + 1},minmax(0,1fr))`;
+    for (const b of $('anF').children) { const on = (b.dataset.f === 'All' && !anF) || b.dataset.f === anF; b.setAttribute('aria-pressed', on); b.style.background = on ? (COL[b.dataset.f] || 'var(--ink)') : ''; b.style.color = on ? (COL[b.dataset.f] ? '#fff' : 'var(--bg)') : ''; }
+    const shown = ps.filter(p => !anF || p.type === anF);
+    $('anZone').innerHTML = zoneBase('catcher') + shown.map(p => mark(p, 'catcher', { lines: false, op: .55 })).join('');
+    $('anZone').parentElement.classList.toggle('hide', !ps.length);
+    // per pitch type table
+    const head = ['Type', 'P', 'K%'].concat(anyVelo ? ['Avg', 'Top'] : [], anyTarget ? ['Miss', 'On tgt'] : []);
+    const row = (n, list) => { const q = stats(list); return [n, q.n, q.sp + '%'].concat(anyVelo ? [q.av, q.top] : [], anyTarget ? [q.miss && q.miss + '"', q.on] : []); };
+    const rows = types.map(t => row(`<span class="dot" style="background:${COL[t] || '#888'}"></span>${esc(t)}`, ps.filter(p => p.type === t)));
+    if (ps.length) rows.push(row('<b>Total</b>', ps));
+    $('anTab').innerHTML = ps.length ? `<tr>${head.map(h => `<th>${h}</th>`).join('')}</tr>` + rows.map(r => `<tr>${r.map((c, i) => `<td>${i ? esc(c) : c}</td>`).join('')}</tr>`).join('') : '<tr><td class="note">No pens in this date range.</td></tr>';
+    // pens list (newest first) -> open the pen's summary, Done comes back here
+    $('anPens').innerHTML = pens.length ? pens.map(s => {
+      const q = penStats(s).k;
+      const bits = [`${q.n} P`, `${q.sp}% K`, q.on ? q.on + ' tgt' : '', q.top ? 'top ' + q.top : ''].filter(Boolean).join(' · ');
+      return `<button data-s="${esc(s.id)}"><span>${esc(new Date(s.session_date + 'T12:00').toLocaleDateString([], { month: 'short', day: 'numeric', year: 'numeric' }))}${s.pen_type && s.pen_type !== 'Bullpen' ? ' · ' + esc(s.pen_type) : ''}${s._dirty ? ' <span class="pill wait">not uploaded</span>' : ''}</span><span>${esc(bits)}</span></button>`;
+    }).join('') : '<p class="note">No pens in this date range.</p>';
+    for (const b of $('anPens').querySelectorAll('button')) b.onclick = () => openSummary(deps.sessions().find(s => s.id === b.dataset.s), { back: () => openPitcher(anId) });
+  }
+  $('anRange').onclick = e => { const r = e.target.dataset.r; if (!r) return; setRange(r); renderPitcher(); };
+  $('anFrom').onchange = $('anTo').onchange = () => { anRangeKey = null; renderPitcher(); };
+  $('anF').onclick = e => { const f = e.target.dataset.f; if (!f) return; anF = f === 'All' ? null : f; renderPitcher(); };
+  $('anEdit').onclick = () => deps.editPlayer(anId);
+
+  return { startChart, openSummary, openPitcher, isCharting: () => !!cur };
 }

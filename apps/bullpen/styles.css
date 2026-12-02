@@ -116,3 +116,5 @@ header .row{max-width:900px}main{max-width:900px}
 .login{max-width:420px;margin:6vh auto 0}
 /* iPad and wider: give the zone more room while charting */
 @media(min-width:760px){body.charting main{max-width:820px}.miss b{font-size:36px}.miss span{font-size:15px}}
+#anRange{flex-wrap:nowrap}#anRange button{padding:6px 4px;font-size:15px;white-space:nowrap}
+#anPens button span:last-child{text-align:right}

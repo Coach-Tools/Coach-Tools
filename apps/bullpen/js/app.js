@@ -16,11 +16,11 @@ const st = { user: null, team: null, role: null, players: [], sessions: new Map(
 let module = null, histLimit = 25;
 
 // ---------------- views + header
-const VIEWS = ['vBoot', 'vLogin', 'vTeamNew', 'vHome', 'vRoster', 'vTeam', 'vChart', 'vSum'];
+const VIEWS = ['vBoot', 'vLogin', 'vTeamNew', 'vHome', 'vRoster', 'vTeam', 'vChart', 'vSum', 'vPitcher'];
 function show(id) {
   for (const v of VIEWS) $(v)?.classList.toggle('hide', v !== id);
   document.body.classList.toggle('charting', id === 'vChart');
-  if (id !== 'vChart' && id !== 'vSum') setHeader({});
+  if (id !== 'vChart' && id !== 'vSum' && id !== 'vPitcher') setHeader({});
   window.scrollTo(0, 0);
 }
 function setHeader({ titleHtml, metaHtml, onTitle, done } = {}) {
@@ -228,6 +228,8 @@ function mountModule() {
   module = createBullpen({
     root: $('main'), show, setHeader, player, players: activePlayers, pitchTypes, addPitchType,
     save: saveSession, remove: removeSession, exit: renderHome, canEdit: canEditPen, canDelete: canDeletePen,
+    sessions: () => [...st.sessions.values()], isStaff,
+    editPlayer: id => { editing = id; renderRoster(); }, back: () => { editing = null; renderRoster(); },
   });
 }
 
@@ -312,8 +314,10 @@ function renderRoster() {
 }
 function renderPlayerList() {
   const all = st.players.slice().sort((a, b) => (b.active !== false) - (a.active !== false) || (parseInt(a.jersey) || 999) - (parseInt(b.jersey) || 999));
-  $('plist').innerHTML = all.length ? all.map(p => `<button data-p="${esc(p.id)}" class="${p.active === false ? 'inactive' : ''}"><span>${esc(pname(p))}</span><span>${esc(p.throws || '?')}HP${p.grad_year ? ' · ' + esc(p.grad_year) : ''}${p.active === false ? ' · inactive' : ''}${p._dirty ? ' <span class="pill wait">not uploaded</span>' : ''}</span></button>`).join('') : '<p class="note">No pitchers yet. Add them on the left.</p>';
-  for (const b of $('plist').querySelectorAll('button')) b.onclick = () => { editing = b.dataset.p; fillForm(); };
+  const penCount = id => [...st.sessions.values()].filter(s => s.player_id === id && s._done !== false).length;
+  $('plist').innerHTML = all.length ? all.map(p => { const n = penCount(p.id); return `<button data-p="${esc(p.id)}" class="${p.active === false ? 'inactive' : ''}"><span>${esc(pname(p))}</span><span>${esc(p.throws || '?')}HP · ${n} ${n === 1 ? 'pen' : 'pens'}${p.active === false ? ' · inactive' : ''}${p._dirty ? ' <span class="pill wait">not uploaded</span>' : ''} ›</span></button>`; }).join('') : '<p class="note">No pitchers yet. Add them on the left.</p>';
+  // tap a pitcher: his page with every pen and totals (Edit pitcher is on that page)
+  for (const b of $('plist').querySelectorAll('button')) b.onclick = () => module.openPitcher(b.dataset.p);
 }
 function fillForm() {
   const p = editing ? player(editing) : null;
