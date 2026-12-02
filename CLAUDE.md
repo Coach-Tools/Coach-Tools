@@ -6,7 +6,8 @@ Requirements live in the claude.ai project "Parkview Team Hub": `claude/bullpen-
 ## Architecture
 - Each tool is built standalone first, then lifted into the Parkview Team Hub. Keep a tool's screens and logic in `apps/<tool>/modules/<tool>/`; outside dependencies (current user, team, player list, look/settings) come in through the module's `deps`.
 - **Bullpen is plain HTML/JS with no build step** (chosen 2026-12-02: packages can't be installed where it's being built). Don't add npm dependencies or a bundler without the coach's OK. Libraries load from a pinned CDN URL and are cached by `sw.js`.
-- Hosting: Cloudflare Pages (Vercel's free plan can't deploy a private org repo), output directory `apps/bullpen`, no build; headers in `apps/bullpen/_headers`. Every push to `main` deploys to the live app, so test before pushing.
+- Hosting: Vercel Hobby, root directory `apps/bullpen`, no build, headers in `apps/bullpen/vercel.json`. Works because the repo is **public** (since 2026-12-02); a private org repo would need Vercel Pro, so if it goes private, switch to Cloudflare Pages (`apps/bullpen/_headers` is ready). Every push to `main` deploys to the live app, so test before pushing.
+- **The repo is public:** never commit secrets, real player data, or personal details. Only the public anon key belongs in `config.js`.
 
 ## Data rules
 - Store **positions and areas, never box numbers**: landing spots as zone coordinates (x 0–1 = zone left→right in catcher's view, y 0–1 = bottom→top, −1..2 allowed); zone targets as `intended_x_min/x_max/y_min/y_max`. The grid is display only.
@@ -19,4 +20,4 @@ Requirements live in the claude.ai project "Parkview Team Hub": `claude/bullpen-
 ## Before pushing
 - `node tests/bullpen/geometry.test.mjs` and `python3 tests/bullpen/run_tests.py` must pass.
 - If you add files the app needs offline, add them to `SHELL` in `sw.js` and bump `VERSION`.
-- Never commit secrets: only the public anon key belongs in `config.js`.
+- Never commit secrets: only the public anon key belongs in `config.js`. No real names or emails in tests or docs.

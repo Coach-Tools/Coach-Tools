@@ -14,29 +14,29 @@ apps/bullpen/                 the Bullpen web app (plain HTML/JS, no build step)
     geometry.js               zone coordinates, target areas, hit/miss math (matches the DB views)
     charting.js               charting + pen summary screens
   sw.js, manifest.webmanifest, icons/   installable + offline
-  _headers                    hosting headers (Cloudflare Pages); vercel.json kept for Vercel
+  vercel.json, _headers       hosting headers (Vercel; Cloudflare Pages)
 supabase/migrations/          database changes (see "Database" below)
 tests/bullpen/                browser tests against a stand-in database
 ```
 
 ## Setting it up (one time, about 10 minutes)
 
-### 1. Put it on the web with Cloudflare Pages (free)
-(Vercel's free plan won't deploy from a private GitHub organization, so we use Cloudflare Pages, which does.)
-1. Go to dash.cloudflare.com and sign up (free plan) with the KlineCoachTools Gmail.
-2. **Workers & Pages → Create → Pages** tab → **Import an existing Git repository** (choose *Pages*, not *Workers*).
-3. **Connect GitHub** → install the Cloudflare app on the **Coach-Tools** organization (only this repository is fine) → pick **Coach-Tools/coach-tools**.
-4. On the build settings screen:
-   - **Production branch:** `main`
-   - **Framework preset:** `None`
-   - **Build command:** leave empty
-   - **Build output directory:** `apps/bullpen`
-5. **Save and Deploy.** You get an address like `https://coach-tools.pages.dev`. Every push to `main` redeploys automatically.
+### 1. Put it on the web with Vercel (free)
+The repo is public, so Vercel's free Hobby plan can deploy it. (A *private* repo in a GitHub organization needs Vercel Pro; if the repo goes private again, use Cloudflare Pages below instead.)
+1. vercel.com → **Continue with GitHub** (the account that owns the Coach-Tools organization) → free **Hobby** plan.
+2. **Add New… → Project** → import **Coach-Tools/coach-tools**.
+3. On the setup screen:
+   - **Root Directory:** click Edit → choose `apps/bullpen`
+   - **Framework Preset:** `Other`
+   - Leave Build Command, Output Directory and Install Command **empty** (there is nothing to build).
+4. **Deploy.** You get an address like `https://coach-tools.vercel.app`. Every push to `main` redeploys automatically.
+
+**Alternative: Cloudflare Pages (free, works with private org repos).** dash.cloudflare.com → Workers & Pages → Create → **Pages** tab → Import an existing Git repository → install the Cloudflare app on the Coach-Tools organization → pick the repo → Framework preset `None`, Build command empty, Build output directory `apps/bullpen` → Save and Deploy. Headers come from `apps/bullpen/_headers`.
 
 ### 2. Tell Supabase the app's address
 Supabase dashboard → project **coach-tools** → **Authentication → URL Configuration**:
-- **Site URL:** your app address (e.g. `https://coach-tools.pages.dev`)
-- **Redirect URLs:** add `https://coach-tools.pages.dev/**`
+- **Site URL:** your app address (e.g. `https://coach-tools.vercel.app`)
+- **Redirect URLs:** add `https://coach-tools.vercel.app/**`
 
 ### 3. Sign-up emails (important for other coaches)
 Supabase's built-in email only delivers to people on your own Supabase team, a couple of messages per hour. Other coaches would never get a confirmation email. Two options:
