@@ -14,26 +14,29 @@ apps/bullpen/                 the Bullpen web app (plain HTML/JS, no build step)
     geometry.js               zone coordinates, target areas, hit/miss math (matches the DB views)
     charting.js               charting + pen summary screens
   sw.js, manifest.webmanifest, icons/   installable + offline
-  vercel.json                 hosting headers
+  _headers                    hosting headers (Cloudflare Pages); vercel.json kept for Vercel
 supabase/migrations/          database changes (see "Database" below)
 tests/bullpen/                browser tests against a stand-in database
 ```
 
 ## Setting it up (one time, about 10 minutes)
 
-### 1. Put it on the web with Vercel (free)
-1. Go to vercel.com → **Sign up** → **Continue with GitHub**, using the Coach-Tools GitHub account. Pick the free **Hobby** plan.
-2. **Add New… → Project** → import **Coach-Tools/coach-tools**.
-3. On the setup screen:
-   - **Root Directory:** click Edit → choose `apps/bullpen`
-   - **Framework Preset:** `Other`
-   - Leave Build Command, Output Directory and Install Command **empty** (there is nothing to build).
-4. **Deploy.** You get an address like `https://coach-tools-xxxx.vercel.app`. Every push to `main` redeploys automatically.
+### 1. Put it on the web with Cloudflare Pages (free)
+(Vercel's free plan won't deploy from a private GitHub organization, so we use Cloudflare Pages, which does.)
+1. Go to dash.cloudflare.com and sign up (free plan) with the KlineCoachTools Gmail.
+2. **Workers & Pages → Create → Pages** tab → **Import an existing Git repository** (choose *Pages*, not *Workers*).
+3. **Connect GitHub** → install the Cloudflare app on the **Coach-Tools** organization (only this repository is fine) → pick **Coach-Tools/coach-tools**.
+4. On the build settings screen:
+   - **Production branch:** `main`
+   - **Framework preset:** `None`
+   - **Build command:** leave empty
+   - **Build output directory:** `apps/bullpen`
+5. **Save and Deploy.** You get an address like `https://coach-tools.pages.dev`. Every push to `main` redeploys automatically.
 
 ### 2. Tell Supabase the app's address
 Supabase dashboard → project **coach-tools** → **Authentication → URL Configuration**:
-- **Site URL:** your Vercel address (e.g. `https://coach-tools-xxxx.vercel.app`)
-- **Redirect URLs:** add `https://coach-tools-xxxx.vercel.app/**`
+- **Site URL:** your app address (e.g. `https://coach-tools.pages.dev`)
+- **Redirect URLs:** add `https://coach-tools.pages.dev/**`
 
 ### 3. Sign-up emails (important for other coaches)
 Supabase's built-in email only delivers to people on your own Supabase team, a couple of messages per hour. Other coaches would never get a confirmation email. Two options:
@@ -41,7 +44,7 @@ Supabase's built-in email only delivers to people on your own Supabase team, a c
 - **Before a wider rollout:** add a free email service (Resend, Brevo, etc.) under Authentication → **Emails → SMTP Settings**, then turn "Confirm email" back on.
 
 ### 4. First use
-1. Open the Vercel address, **create your coach account**, then **create your team**.
+1. Open the app address, **create your coach account**, then **create your team**.
 2. **Roster**: add pitchers (first name required; last name, jersey, throws, grad year).
 3. **Team & coaches → Invite**: enter their email, pick **Coach** or **Charter**, copy the link, and text/email it to them. They open the link, create an account **with that same email**, and they're on the team.
 4. **Bullpen iPad:** make an email just for the device (e.g. a free Gmail), invite it as a **Charter**, then on the iPad open the link in Safari, create that account, and **Share → Add to Home Screen**. Open it once on WiFi before using it offline.
