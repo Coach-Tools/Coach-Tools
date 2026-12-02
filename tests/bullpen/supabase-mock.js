@@ -4,7 +4,8 @@
 // player-on-team check, pitch team_id from its session, unique (session_id, seq).
 (function () {
   const DBKEY = 'mockdb';
-  const load = () => JSON.parse(localStorage.getItem(DBKEY) || 'null') || { users: [], teams: [], team_members: [], team_invites: [], players: [], bullpen_sessions: [], bullpen_pitches: [], bullpen_player_links: [] };
+  const EMPTY = () => ({ users: [], teams: [], team_members: [], team_invites: [], players: [], bullpen_sessions: [], bullpen_pitches: [], bullpen_player_links: [], bullpen_charter_access: [], bullpen_charter_devices: [] });
+  const load = () => ({ ...EMPTY(), ...(JSON.parse(localStorage.getItem(DBKEY) || 'null') || {}) });
   const store = db => localStorage.setItem(DBKEY, JSON.stringify(db));
   const log = (window.__mockLog = window.__mockLog || []);
   const uuid = () => crypto.randomUUID();
@@ -16,6 +17,7 @@
     const listeners = [];
     const getSess = () => JSON.parse(localStorage.getItem(SKEY) || 'null');
     const uid = () => getSess()?.user?.id;
+    const isAnon = () => !!getSess()?.user?.is_anonymous;
     const isMember = (db, t) => db.team_members.some(m => m.team_id === t && m.user_id === uid());
     const isOwner = (db, t) => db.team_members.some(m => m.team_id === t && m.user_id === uid() && m.role === 'owner');
     const isStaff = (db, t) => db.team_members.some(m => m.team_id === t && m.user_id === uid() && (m.role === 'owner' || m.role === 'coach'));
@@ -26,13 +28,16 @@
         case 'team_members': return isMember(db, r.team_id);
         case 'team_invites': return isOwner(db, r.team_id);
         case 'bullpen_player_links': return isStaff(db, r.team_id);
+        case 'bullpen_charter_devices': return isStaff(db, r.team_id);
+        case 'bullpen_charter_access': return false;   // no API access at all
         default: return isMember(db, r.team_id);
       }
     };
     // mirrors the bullpen_charter_role policies (old = row before an update/delete)
     const canWrite = (db, table, r, op, old) => {
       switch (table) {
-        case 'teams': return op === 'insert' ? r.created_by === uid() : isOwner(db, r.id);
+        case 'teams': return op === 'insert' ? r.created_by === uid() && !isAnon() : isOwner(db, r.id);   // PIN devices can't create teams
+        case 'bullpen_charter_access': case 'bullpen_charter_devices': return false;   // only through the rpc functions
         case 'team_invites': return isOwner(db, r.team_id);
         case 'team_members': return isOwner(db, r.team_id) || (op === 'delete' && r.user_id === uid());
         case 'players': return isStaff(db, r.team_id);
@@ -53,6 +58,7 @@
         r.charted_by = r.charted_by || uid(); r.created_at = r.created_at || new Date().toISOString();
         if (!db.players.some(p => p.id === r.player_id && p.team_id === r.team_id)) throw { message: 'Player is not on this team' };
       }
+      if (table === 'team_invites' && !['owner', 'coach'].includes(r.role)) throw { message: 'new row violates check constraint "team_invites_role_check"' };
       if (table === 'bullpen_player_links') {
         if (!db.players.some(p => p.id === r.player_id && p.team_id === r.team_id)) throw { message: 'Player is not on this team' };
         if (!r.revoked_at && db.bullpen_player_links.some(x => x.id !== r.id && x.player_id === r.player_id && !x.revoked_at)) throw { message: 'duplicate key value violates unique constraint "bullpen_player_links_one_active"' };
@@ -117,6 +123,7 @@
           }
           if (q.op === 'delete') {
             db[table] = T.filter(r => !(canSee(db, table, r) && canWrite(db, table, r, 'delete', r) && q.filters.every(f => f(r))));
+            if (table === 'team_members') db.bullpen_charter_devices = db.bullpen_charter_devices.filter(d => db.team_members.some(m => m.team_id === d.team_id && m.user_id === d.user_id));   // FK cascade
             store(db); return { data: null, error: null };
           }
         } catch (e) { return { data: null, error: { message: e.message || String(e) } }; }
@@ -139,6 +146,13 @@
         if (!u) return { data: {}, error: { message: 'Invalid login credentials' } };
         const session = { access_token: 't', user: { id: u.id, email } }; localStorage.setItem(SKEY, JSON.stringify(session));
         listeners.forEach(f => f('SIGNED_IN', session)); return { data: { session }, error: null };
+      },
+      async signInAnonymously() {   // needs "Allow anonymous sign-ins" on the real project
+        if (offline()) return { data: {}, error: netErr };
+        if (localStorage.getItem('mockNoAnon')) return { data: {}, error: { message: 'Anonymous sign-ins are disabled' } };
+        const db = load(), user = { id: uuid(), email: null, is_anonymous: true }; db.users.push(user); store(db);
+        const session = { access_token: 't', user }; localStorage.setItem(SKEY, JSON.stringify(session));
+        listeners.forEach(f => f('SIGNED_IN', session)); return { data: { session, user }, error: null };
       },
       async signOut() { localStorage.removeItem(SKEY); listeners.forEach(f => f('SIGNED_OUT', null)); return { error: null }; },
       onAuthStateChange(f) { listeners.push(f); return { data: { subscription: { unsubscribe() {} } } }; },
@@ -166,6 +180,40 @@
         if (!inv) return { data: null, error: { message: 'Invite not found or already used' } };
         if (!db.team_members.some(m => m.team_id === inv.team_id && m.user_id === me.id)) db.team_members.push({ team_id: inv.team_id, user_id: me.id, role: inv.role });
         inv.accepted_at = new Date().toISOString(); store(db); return { data: inv.team_id, error: null };
+      }
+      // charting PIN: same rules as bullpen_charter_pin.sql (PIN kept plain here; the real one is hashed)
+      if (name === 'bullpen_charter_set_pin') {
+        if (!me || !isOwner(db, args.team)) return { data: null, error: { message: 'Only the team owner can change the charting PIN' } };
+        if (args.new_pin != null && !/^[0-9]{4,8}$/.test(args.new_pin)) return { data: null, error: { message: 'PIN must be 4 to 8 digits' } };
+        let a = db.bullpen_charter_access.find(x => x.team_id === args.team);
+        if (!a) { a = { team_id: args.team, team_code: Array.from({ length: 6 }, () => 'ABCDEFGHJKMNPQRSTUVWXYZ23456789'[Math.floor(Math.random() * 31)]).join(''), failed_count: 0 }; db.bullpen_charter_access.push(a); }
+        Object.assign(a, { pin: args.new_pin, failed_count: 0, locked_until: null, updated_at: new Date().toISOString() });
+        store(db); return { data: a.team_code, error: null };
+      }
+      if (name === 'bullpen_charter_info') {
+        if (!me || !isStaff(db, args.team)) return { data: null, error: null };
+        const a = db.bullpen_charter_access.find(x => x.team_id === args.team);
+        return { data: a ? { code: a.team_code, has_pin: a.pin != null, updated_at: a.updated_at } : { code: null, has_pin: false }, error: null };
+      }
+      if (name === 'bullpen_charter_join') {
+        if (!me) return { data: { ok: false, error: 'not_signed_in' }, error: null };
+        const a = db.bullpen_charter_access.find(x => x.team_code === String(args.code || '').replace(/[^A-Za-z0-9]/g, '').toUpperCase());
+        if (!a || a.pin == null) return { data: { ok: false, error: 'bad_code' }, error: null };
+        if (a.locked_until && a.locked_until > Date.now()) return { data: { ok: false, error: 'locked', minutes: Math.ceil((a.locked_until - Date.now()) / 60000) }, error: null };
+        if (args.pin !== a.pin) {
+          a.failed_count += 1;
+          if (a.failed_count >= 5) { a.failed_count = 0; a.locked_until = Date.now() + 15 * 60000; store(db); return { data: { ok: false, error: 'locked', minutes: 15 }, error: null }; }
+          store(db); return { data: { ok: false, error: 'bad_pin', tries_left: 5 - a.failed_count }, error: null };
+        }
+        a.failed_count = 0; a.locked_until = null;
+        let m = db.team_members.find(x => x.team_id === a.team_id && x.user_id === me.id);
+        if (!m) { m = { team_id: a.team_id, user_id: me.id, role: 'charter' }; db.team_members.push(m); }
+        if (m.role === 'charter') {
+          const d = db.bullpen_charter_devices.find(x => x.team_id === a.team_id && x.user_id === me.id);
+          const label = (args.device_label || '').trim().slice(0, 60) || null;
+          if (d) d.label = label; else db.bullpen_charter_devices.push({ team_id: a.team_id, user_id: me.id, label, joined_at: new Date().toISOString() });
+        }
+        store(db); return { data: { ok: true, team_id: a.team_id }, error: null };
       }
       return { data: null, error: { message: 'unknown rpc' } };
     }

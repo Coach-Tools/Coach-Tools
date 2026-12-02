@@ -32,6 +32,23 @@
     <button class="linkbtn" id="lReset" type="button">Forgot password?</button>
     <p class="note" id="lNote">Only coaches sign in. Your team's data is private to your team.</p>
   </div>
+  <div class="card login chartcard" id="lChartCard"><b>Charting in the bullpen?</b><span>Use the team code and PIN from your coach. No account needed.</span>
+    <button type="button" id="lChart">Chart a pen</button></div>
+</section>
+
+<section id="vPin" class="hide">
+  <div class="card login">
+    <h2>Set up this device for charting</h2>
+    <p class="note" style="margin-top:0">Ask your coach for the team code and PIN. You only enter them once on this device.</p>
+    <form id="kForm" novalidate>
+      <label for="kCode">Team code</label><input id="kCode" autocomplete="off" autocapitalize="characters" spellcheck="false" maxlength="10" placeholder="e.g. K7PQ4M">
+      <label for="kPin">PIN</label><input id="kPin" type="password" inputmode="numeric" autocomplete="off" maxlength="8">
+      <label for="kName">Name this device <small class="opt">(optional)</small></label><input id="kName" autocomplete="off" maxlength="40" placeholder="e.g. Bullpen iPad">
+      <button class="go" id="kGo" type="submit" style="margin-top:14px">Start charting</button>
+    </form>
+    <p class="err" id="kErr" role="alert"></p>
+    <button class="linkbtn" id="kBack" type="button">‹ Coach sign in</button>
+  </div>
 </section>
 
 <section id="vTeamNew" class="hide">
@@ -118,17 +135,24 @@
 <section id="vTeam" class="hide">
   <div class="nav2"><button data-home>‹ Back</button></div>
   <div class="card"><h2 id="tmName"></h2><p class="note" id="tmInfo" style="margin-top:0"></p></div>
-  <div class="card" id="inviteCard"><h2>Invite a coach or charter</h2>
-    <p class="note" style="margin-top:0">They create an account with this email, then open the link you send them.</p>
+  <div class="card hide" id="pinCard"><h2>Charting devices</h2>
+    <p class="note" style="margin-top:0">For the bullpen iPad or a player's phone: on the sign-in screen they tap <b>Chart a pen</b> and enter the team code and PIN. Charting devices can chart pens and fix their own pens only (no roster, no deleting, no settings).</p>
+    <div id="pinInfo"></div>
+    <form id="pinForm" novalidate class="hide"><label for="pinNew" id="pinLabel">Choose a PIN (4–8 digits)</label>
+      <div class="pinrow"><input id="pinNew" type="password" inputmode="numeric" autocomplete="new-password" maxlength="8"><button type="submit" id="pinSave">Set PIN</button></div>
+      <p class="note" style="margin:6px 0 0">Changing the PIN doesn't sign out devices already set up. Remove them below.</p>
+    </form>
+    <p class="err" id="pinErr" role="alert"></p>
+    <div id="pinDevs"></div>
+  </div>
+  <div class="card" id="inviteCard"><h2>Invite a coach</h2>
+    <p class="note" style="margin-top:0">Coaches get full access to the team: roster, every pen, player links. They create an account with this email, then open the link you send them.</p>
     <form id="iForm" novalidate><label for="iEmail">Email</label><input id="iEmail" type="email" autocomplete="off">
-      <label for="iRole">Access</label>
-      <select id="iRole"><option value="coach">Coach: full access to the team</option><option value="charter">Charter (bullpen iPad): chart pens only</option></select>
-      <p class="note" id="iRoleNote" style="margin:6px 0 0">Coaches can edit the roster, fix or delete any pen, and see everything.</p>
       <button class="go" type="submit" style="margin-top:10px">Create invite link</button></form>
     <p class="err" id="iErr" role="alert"></p>
     <div id="iList"></div>
   </div>
-  <div class="card"><h2>This device</h2><p class="note" id="devInfo" style="margin-top:0"></p>
+  <div class="card"><h2>This device</h2><p class="note" id="devInfo" style="margin-top:0"></p><p class="note hide" id="devChartNote" style="margin-top:0"><b>This is a charting device.</b> Signing out removes it from the team; you'd need the team code and PIN again.</p>
     <button data-signout type="button">Sign out</button></div>
 </section>
 

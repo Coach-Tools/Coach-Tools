@@ -65,6 +65,29 @@ export async function fetchPlayerView(token) {
   return must(await sb.rpc('bullpen_player_view', { link_token: token }));
 }
 
+// ---- charting devices: team code + PIN instead of an email account
+// device signs in without an email, then joins the team as a charter
+export async function charterSignIn() {
+  const { data } = await sb.auth.getSession();
+  if (data.session) return data.session;
+  const { data: d, error } = await sb.auth.signInAnonymously();
+  if (error) throw error;
+  return d.session;
+}
+// -> { ok, team_id } or { ok:false, error:'bad_code'|'bad_pin'|'locked'|'not_signed_in', tries_left, minutes }
+export async function charterJoin(code, pin, label) {
+  return must(await sb.rpc('bullpen_charter_join', { code, pin, device_label: label }));
+}
+export async function charterInfo(teamId) { return must(await sb.rpc('bullpen_charter_info', { team: teamId })); }
+export async function setCharterPin(teamId, pin) { return must(await sb.rpc('bullpen_charter_set_pin', { team: teamId, new_pin: pin })); }
+export async function charterDevices(teamId) {
+  return must(await sb.from('bullpen_charter_devices').select('user_id,label,joined_at').eq('team_id', teamId).order('joined_at'));
+}
+// removing the membership removes the device (and stops it charting)
+export async function removeMember(teamId, userId) {
+  must(await sb.from('team_members').delete().eq('team_id', teamId).eq('user_id', userId));
+}
+
 export async function memberCount(teamId) {
   return must(await sb.from('team_members').select('user_id').eq('team_id', teamId)).length;
 }

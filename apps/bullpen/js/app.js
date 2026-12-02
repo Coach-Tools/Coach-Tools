@@ -1,6 +1,6 @@
 // Bullpen app shell: sign-in, team, roster, start/resume pens, history, sync.
 // The charting + summary screens live in modules/bullpen and get everything through deps.
-import { sb, isOnline, myTeams, createTeam, acceptInvite, createInvite, openInvites, deleteInvite, memberCount, sync, getPlayerLink, createPlayerLink, revokePlayerLink } from './sync.js';
+import { sb, isOnline, myTeams, createTeam, acceptInvite, createInvite, openInvites, deleteInvite, memberCount, sync, getPlayerLink, createPlayerLink, revokePlayerLink, charterSignIn, charterJoin, charterInfo, setCharterPin, charterDevices, removeMember } from './sync.js';
 import { kv, sessions as sessStore, askPersist, persistent } from './store.js';
 import { createBullpen } from '../modules/bullpen/charting.js';
 import { stats, rowToPitch } from '../modules/bullpen/geometry.js';
@@ -17,7 +17,7 @@ const st = { user: null, team: null, role: null, players: [], sessions: new Map(
 let module = null, histLimit = 25;
 
 // ---------------- views + header
-const VIEWS = ['vBoot', 'vLogin', 'vTeamNew', 'vHome', 'vRoster', 'vTeam', 'vChart', 'vSum', 'vPitcher', 'vImport'];
+const VIEWS = ['vBoot', 'vLogin', 'vTeamNew', 'vHome', 'vRoster', 'vTeam', 'vChart', 'vSum', 'vPitcher', 'vImport', 'vPin'];
 function show(id) {
   for (const v of VIEWS) $(v)?.classList.toggle('hide', v !== id);
   document.body.classList.toggle('charting', id === 'vChart');
@@ -158,6 +158,51 @@ $('lForm').onsubmit = async e => {
   } catch (err) { $('lErr').textContent = err.message || String(err); }
   finally { $('lGo').disabled = false; }
 };
+// ---------------- charting device: team code + PIN (no email account)
+function deviceKind() {
+  const ua = navigator.userAgent;
+  if (/iPad/.test(ua) || (/Macintosh/.test(ua) && navigator.maxTouchPoints > 1)) return 'iPad';
+  if (/iPhone/.test(ua)) return 'iPhone';
+  if (/Android/.test(ua)) return /Mobile/.test(ua) ? 'Android phone' : 'Android tablet';
+  return 'Computer';
+}
+function renderPin(msg = '') {
+  $('kCode').value = localStorage.getItem('bullpen-chartcode') || $('kCode').value;
+  $('kPin').value = ''; $('kErr').textContent = msg; show('vPin');
+  ($('kCode').value ? $('kPin') : $('kCode')).focus?.();
+}
+$('lChart').onclick = () => renderPin();
+$('kBack').onclick = async () => {
+  const { data } = await sb.auth.getSession();
+  if (data.session?.user?.is_anonymous) { try { await sb.auth.signOut(); } catch (e) { /* offline */ } await kv.del('user'); }
+  st.user = null; renderLogin();
+};
+$('kForm').onsubmit = async e => {
+  e.preventDefault();
+  const code = $('kCode').value.replace(/[^A-Za-z0-9]/g, '').toUpperCase(), pin = $('kPin').value.trim();
+  if (code.length < 4) { $('kErr').textContent = 'Enter the team code from your coach.'; return; }
+  if (!/^\d{4,8}$/.test(pin)) { $('kErr').textContent = 'The PIN is 4 to 8 numbers.'; return; }
+  if (!isOnline()) { $('kErr').textContent = 'Connect to WiFi to set up this device. After that it works offline.'; return; }
+  $('kGo').disabled = true; $('kErr').textContent = '';
+  try {
+    try { await charterSignIn(); }
+    catch (err) { throw new Error(/anonymous/i.test(err.message || '') ? 'Charting devices aren\'t turned on for this app yet. Ask the coach who runs it.' : (err.message || String(err))); }
+    const label = $('kName').value.trim() || deviceKind();
+    const r = await charterJoin(code, pin, label);
+    if (!r?.ok) {
+      $('kErr').textContent = r?.error === 'bad_code' ? 'That team code isn\'t right (or charting is turned off for that team).'
+        : r?.error === 'bad_pin' ? `Wrong PIN. ${r.tries_left} ${r.tries_left === 1 ? 'try' : 'tries'} left before it locks for 15 minutes.`
+        : r?.error === 'locked' ? `Too many wrong PINs. Try again in ${r.minutes} ${r.minutes === 1 ? 'minute' : 'minutes'}.`
+        : 'That didn\'t work. Try again.';
+      $('kPin').value = ''; return;
+    }
+    localStorage.setItem('bullpen-chartcode', code);
+    await kv.set('teamId', r.team_id);
+    await afterSignIn();
+  } catch (err) { $('kErr').textContent = err.message || String(err); }
+  finally { $('kGo').disabled = false; }
+};
+
 sb.auth.onAuthStateChange((event) => {
   if (event === 'PASSWORD_RECOVERY') { recoveryMode = true; renderLogin('Choose a new password.'); }
 });
@@ -170,6 +215,7 @@ async function signOut(e) {
     outArm = setTimeout(() => { outArm = null; btn.textContent = 'Sign out'; }, 4000); return;
   }
   clearTimeout(outArm); outArm = null; btn.textContent = 'Sign out';
+  if (st.user?.anon && st.team && isOnline()) { try { await removeMember(st.team.id, st.user.id); } catch (err) { /* owner can remove it later */ } }
   try { await sb.auth.signOut(); } catch (err) { /* offline: local sign-out still happens */ }
   await kv.del('user'); st.user = null; st.team = null; module = null; renderLogin();
 }
@@ -178,7 +224,7 @@ async function signOut(e) {
 async function afterSignIn() {
   const { data: { session } } = await sb.auth.getSession();
   if (!session) return renderLogin();
-  st.user = { id: session.user.id, email: session.user.email }; await kv.set('user', st.user);
+  st.user = { id: session.user.id, email: session.user.email || null, anon: !!session.user.is_anonymous }; await kv.set('user', st.user);
   const token = (await kv.get('pendingInvite'));
   if (token) {
     try { const teamId = await acceptInvite(token); await kv.set('teamId', teamId); }
@@ -195,6 +241,9 @@ async function loadTeam(online) {
   if (online && isOnline()) {
     try {
       const rows = await myTeams(st.user.id);
+      if (!rows.length && st.user.anon) { // a charting device that was removed (or never finished joining)
+        await kv.del('teamId'); return renderPin(teamId ? 'This device was removed from the team. Enter the team code and PIN to set it up again.' : '');
+      }
       if (!rows.length) { show('vTeamNew'); if (note) { $('tErr').textContent = note; note = ''; } return; }
       const row = rows.find(r => r.team_id === teamId) || rows[0];
       teamId = row.team_id; role = row.role; team = { ...row.teams };
@@ -204,7 +253,7 @@ async function loadTeam(online) {
     } catch (e) { console.warn('team load failed, using device copy', e); }
   }
   if (!team && teamId) { team = await kv.get('team:' + teamId); role = team?._role; }
-  if (!team) { if (!isOnline()) { renderLogin('Connect to WiFi once to load your team on this device.'); return; } show('vTeamNew'); return; }
+  if (!team) { if (!isOnline()) { renderLogin('Connect to WiFi once to load your team on this device.'); return; } if (st.user.anon) return renderPin(); show('vTeamNew'); return; }
   st.team = team; st.role = role || team._role;
   st.players = (await kv.get('players:' + teamId)) || [];
   st.deletedSessions = (await kv.get('deleted:' + teamId)) || [];
@@ -416,9 +465,11 @@ function flashRoster(msg) {
 async function renderTeam() {
   show('vTeam');
   $('tmName').textContent = st.team.name;
-  const roleText = { owner: 'You are the team owner', coach: 'You are a team coach', charter: 'Charter login: chart pens only (roster, deleting pens and team settings are for coaches)' }[st.role] || '';
+  const roleText = { owner: 'You are the team owner', coach: 'You are a team coach', charter: 'Charting device: chart pens only (roster, deleting pens and team settings are for coaches)' }[st.role] || '';
   $('tmInfo').textContent = [st.team.school, roleText, st.user?.email].filter(Boolean).join(' · ');
   $('inviteCard').classList.toggle('hide', st.role !== 'owner');
+  $('devChartNote').classList.toggle('hide', !st.user?.anon);
+  renderPinCard();
   $('devInfo').innerHTML = `Pens save on this device first and upload when it's online. ${persistent() ? '' : '<b>This browser is not keeping data between visits; use a normal (not private) window.</b> '}` +
     `On an iPad, install it: Safari → Share → <b>Add to Home Screen</b>. Open it once on WiFi before going offline.`;
   if (st.role === 'owner' && isOnline()) {
@@ -439,14 +490,47 @@ $('iForm').onsubmit = async e => {
   e.preventDefault(); const email = $('iEmail').value.trim();
   if (!/^\S+@\S+\.\S+$/.test(email)) { $('iErr').textContent = 'Enter their email.'; return; }
   if (!isOnline()) { $('iErr').textContent = 'Connect to the internet to create an invite.'; return; }
-  try { await createInvite(st.team.id, email, $('iRole').value); $('iEmail').value = ''; $('iErr').textContent = ''; renderTeam(); }
+  try { await createInvite(st.team.id, email, 'coach'); $('iEmail').value = ''; $('iErr').textContent = ''; renderTeam(); }
   catch (err) { $('iErr').textContent = err.message; }
 };
 
-$('iRole').onchange = () => {
-  $('iRoleNote').textContent = $('iRole').value === 'charter'
-    ? 'For the shared bullpen iPad. Can start pens, chart, and fix its own pens. Can\'t edit the roster, delete pens, or change team settings. Use an email made for the device, e.g. a team Gmail.'
-    : 'Coaches can edit the roster, fix or delete any pen, and see everything.';
+// charting PIN + devices (staff see the code; the owner sets the PIN and removes devices)
+const fmtCode = c => c ? c.slice(0, 3) + '-' + c.slice(3) : '';
+async function renderPinCard() {
+  const owner = st.role === 'owner';
+  $('pinCard').classList.toggle('hide', !isStaff());
+  if (!isStaff()) return;
+  $('pinForm').classList.add('hide'); $('pinErr').textContent = ''; $('pinDevs').innerHTML = '';
+  if (!isOnline()) { $('pinInfo').innerHTML = '<p class="note">Connect to the internet to see the team code and charting devices.</p>'; return; }
+  let info, devs = [];
+  try { [info, devs] = await Promise.all([charterInfo(st.team.id), charterDevices(st.team.id)]); }
+  catch (e) { $('pinInfo').innerHTML = `<p class="err">${esc(e.message)}</p>`; return; }
+  $('pinInfo').innerHTML = info?.has_pin
+    ? `<div class="note">Team code</div><div class="code" id="pinCode">${esc(fmtCode(info.code))}</div><p class="note" style="margin-top:0">PIN is set${owner ? '' : ' (the team owner has it)'}.${owner ? ' <button class="linkbtn" type="button" id="pinOff">Turn off charting devices</button>' : ''}</p>`
+    : `<p class="note"><b>Not set up yet.</b> ${owner ? 'Choose a PIN to get a team code.' : 'The team owner can turn this on.'}</p>`;
+  if (owner) {
+    $('pinForm').classList.remove('hide');
+    $('pinLabel').textContent = info?.has_pin ? 'Change the PIN (4–8 digits)' : 'Choose a PIN (4–8 digits)';
+    $('pinSave').textContent = info?.has_pin ? 'Change PIN' : 'Set PIN';
+    if ($('pinOff')) $('pinOff').onclick = async e => {
+      const b = e.currentTarget;
+      if (!b.dataset.arm) { b.dataset.arm = 1; b.textContent = 'Tap again: no new devices can join (devices already set up stay until you remove them)'; return; }
+      try { await setCharterPin(st.team.id, null); renderPinCard(); } catch (err) { $('pinErr').textContent = err.message; }
+    };
+  }
+  $('pinDevs').innerHTML = devs.length ? '<h2 style="font-size:20px;margin:14px 0 0">Set up on</h2><div class="devs">' + devs.map(d => `<div><span>${esc(d.label || 'Charting device')}<small>since ${esc(new Date(d.joined_at).toLocaleDateString())}</small></span>${owner ? `<button type="button" data-rm="${esc(d.user_id)}">Remove</button>` : ''}</div>`).join('') + '</div>'
+    : (info?.has_pin ? '<p class="note">No devices set up yet.</p>' : '');
+  for (const b of $('pinDevs').querySelectorAll('[data-rm]')) b.onclick = async () => {
+    if (!b.dataset.arm) { b.dataset.arm = 1; b.textContent = 'Tap to confirm'; return; }
+    try { await removeMember(st.team.id, b.dataset.rm); renderPinCard(); } catch (err) { $('pinErr').textContent = err.message; }
+  };
+}
+$('pinForm').onsubmit = async e => {
+  e.preventDefault(); const pin = $('pinNew').value.trim();
+  if (!/^\d{4,8}$/.test(pin)) { $('pinErr').textContent = 'Use 4 to 8 numbers.'; return; }
+  if (/^(\d)\1+$/.test(pin) || '0123456789'.includes(pin) || '9876543210'.includes(pin)) { $('pinErr').textContent = 'Pick something harder to guess than ' + pin + '.'; return; }
+  try { await setCharterPin(st.team.id, pin); $('pinNew').value = ''; await renderPinCard(); $('pinErr').textContent = ''; }
+  catch (err) { $('pinErr').textContent = err.message; }
 };
 
 // ---------------- boot

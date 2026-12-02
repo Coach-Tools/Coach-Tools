@@ -139,3 +139,12 @@ textarea:focus-visible{outline:3px solid var(--clay);outline-offset:2px}
 .imtab .st{display:block;font-size:13px;line-height:1.2;color:var(--mute)}.imtab .st.bad{color:var(--clay);font-weight:600}
 .imtab tr.off td:not(:first-child){opacity:.5}
 .okmsg{margin:0 0 8px;padding:8px 10px;border-radius:8px;background:color-mix(in srgb,var(--grass) 14%,var(--card));font-weight:600;font-size:15px}
+/* charting devices (PIN) */
+.chartcard{display:flex;flex-wrap:wrap;gap:4px 10px;align-items:center}
+.chartcard span{color:var(--mute);font-size:14px;flex:1 1 100%}.chartcard button{flex:1 1 100%;margin-top:6px}
+.opt{font-weight:400;color:var(--mute)}
+.pinrow{display:flex;gap:8px}.pinrow input{flex:1}.pinrow button{flex:none}
+.code{font:700 28px/1.2 ui-monospace,Menlo,monospace;letter-spacing:.12em;margin:4px 0 2px}
+.devs{display:grid;gap:6px;margin-top:10px}.devs>div{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:6px 0;border-top:1px solid var(--line)}
+.devs small{display:block;color:var(--mute)}
+.login.chartcard{margin-top:0}
