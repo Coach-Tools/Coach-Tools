@@ -18,6 +18,8 @@
     const uid = () => getSess()?.user?.id;
     const isMember = (db, t) => db.team_members.some(m => m.team_id === t && m.user_id === uid());
     const isOwner = (db, t) => db.team_members.some(m => m.team_id === t && m.user_id === uid() && m.role === 'owner');
+    const isStaff = (db, t) => db.team_members.some(m => m.team_id === t && m.user_id === uid() && (m.role === 'owner' || m.role === 'coach'));
+    const chartedByMe = (db, sid) => db.bullpen_sessions.some(s => s.id === sid && s.charted_by === uid() && isMember(db, s.team_id));
     const canSee = (db, table, r) => {
       switch (table) {
         case 'teams': return isMember(db, r.id);
@@ -26,10 +28,20 @@
         default: return isMember(db, r.team_id);
       }
     };
-    const canWrite = (db, table, r, op) => {
+    // mirrors the bullpen_charter_role policies (old = row before an update/delete)
+    const canWrite = (db, table, r, op, old) => {
       switch (table) {
         case 'teams': return op === 'insert' ? r.created_by === uid() : isOwner(db, r.id);
         case 'team_invites': return isOwner(db, r.team_id);
+        case 'team_members': return isOwner(db, r.team_id) || (op === 'delete' && r.user_id === uid());
+        case 'players': return isStaff(db, r.team_id);
+        case 'bullpen_sessions': {
+          const mine = x => isMember(db, x.team_id) && x.charted_by === uid();
+          if (op === 'delete') return isStaff(db, r.team_id);
+          if (op === 'update') return isStaff(db, old.team_id) ? isStaff(db, r.team_id) : (mine(old) && mine(r));
+          return isStaff(db, r.team_id) || mine(r);
+        }
+        case 'bullpen_pitches': return isStaff(db, r.team_id) || chartedByMe(db, r.session_id);
         default: return isMember(db, r.team_id);
       }
     };
@@ -88,17 +100,17 @@
               const merged = i >= 0 ? { ...T[i], ...r } : r;
               if (table === 'teams' && i < 0) merged.created_by = merged.created_by || uid();
               beforeWrite(db, table, merged);   // BEFORE triggers run first, then the policy check (as in Postgres)
-              if (!canWrite(db, table, merged, i >= 0 ? 'update' : 'insert')) throw { message: 'new row violates row-level security policy for table "' + table + '"' };
+              if (!canWrite(db, table, merged, i >= 0 ? 'update' : 'insert', i >= 0 ? T[i] : null)) throw { message: 'new row violates row-level security policy for table "' + table + '"' };
               if (i >= 0) T[i] = merged; else { T.push(merged); afterInsert(db, table, merged); }
             }
             store(db); return { data: null, error: null };
           }
           if (q.op === 'update') {
-            for (const r of T.filter(r => canSee(db, table, r) && q.filters.every(f => f(r)))) if (canWrite(db, table, r, 'update')) Object.assign(r, q.vals);
+            for (const r of T.filter(r => canSee(db, table, r) && q.filters.every(f => f(r)))) { const next = { ...r, ...q.vals }; if (canWrite(db, table, next, 'update', r)) Object.assign(r, q.vals); }
             store(db); return { data: null, error: null };
           }
           if (q.op === 'delete') {
-            db[table] = T.filter(r => !(canSee(db, table, r) && canWrite(db, table, r, 'delete') && q.filters.every(f => f(r))));
+            db[table] = T.filter(r => !(canSee(db, table, r) && canWrite(db, table, r, 'delete', r) && q.filters.every(f => f(r))));
             store(db); return { data: null, error: null };
           }
         } catch (e) { return { data: null, error: { message: e.message || String(e) } }; }

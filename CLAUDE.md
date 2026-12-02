@@ -13,6 +13,7 @@ Requirements live in the claude.ai project "Parkview Team Hub": `claude/bullpen-
 - Local-first: write to IndexedDB first, upload in `js/sync.js`. Ids are created on the device (`crypto.randomUUID()`), uploads are upserts. Undo keeps a pitch's id. Upload order: players → team settings → deleted pens → pen rows → removed pitches → pitches.
 - Hit/miss math in `modules/bullpen/geometry.js` must match the database view `bullpen_pitch_detail`.
 - Every table: tool-name prefix, `team_id`, RLS on, explicit grants (auto-grants are OFF on this Supabase project). Run the Supabase security advisor after schema changes.
+- Roles: owner + coach = staff (full team access); `charter` = shared bullpen device that can only chart and fix pens it charted (`charted_by`). Enforced by RLS (`private.is_team_staff`, `private.charted_by_me`); the app hides the same buttons via `canEdit`/`canDelete`. Keep the stand-in database (`tests/bullpen/supabase-mock.js`) in step with any policy change.
 - No green in the app's chrome/branding (rival school's color). Exception: selected target zones are light green.
 
 ## Before pushing

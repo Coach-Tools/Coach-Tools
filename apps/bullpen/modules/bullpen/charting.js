@@ -52,6 +52,8 @@ const TEMPLATE = `
  *  save(session)   persist the pen on the device (and queue upload)
  *  remove(session) delete the pen
  *  exit()          back to the shell's home screen
+ *  canEdit(session)   may this user change this pen (e.g. the pitcher)?
+ *  canDelete(session) may this user delete this pen?
  */
 export function createBullpen(deps) {
   deps.root.insertAdjacentHTML('beforeend', TEMPLATE);
@@ -293,6 +295,8 @@ export function createBullpen(deps) {
     $('sF').innerHTML = ['All', ...types].map(t => `<button data-f="${esc(t)}" style="border-color:${COL[t] || '#888'}">${esc(t)}</button>`).join('');
     $('sF').style.gridTemplateColumns = `repeat(${types.length + 1},minmax(0,1fr))`;
     $('sDel').textContent = 'Delete pen'; delArm = null;
+    $('sDel').classList.toggle('hide', !deps.canDelete(s));
+    $('sWho').classList.toggle('hide', !deps.canEdit(s));
     deps.show('vSum'); renderSum();
   }
   function renderSum() {

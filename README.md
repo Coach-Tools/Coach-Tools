@@ -43,8 +43,19 @@ Supabase's built-in email only delivers to people on your own Supabase team, a c
 ### 4. First use
 1. Open the Vercel address, **create your coach account**, then **create your team**.
 2. **Roster**: add pitchers (first name required; last name, jersey, throws, grad year).
-3. **Team & coaches → Invite a coach**: enter their email, copy the link, and text/email it to them. They open the link, create an account **with that same email**, and they're on the team.
-4. On the bullpen iPad: open the address in **Safari → Share → Add to Home Screen**. Open it once on WiFi (signs in, downloads roster) before using it offline.
+3. **Team & coaches → Invite**: enter their email, pick **Coach** or **Charter**, copy the link, and text/email it to them. They open the link, create an account **with that same email**, and they're on the team.
+4. **Bullpen iPad:** make an email just for the device (e.g. a free Gmail), invite it as a **Charter**, then on the iPad open the link in Safari, create that account, and **Share → Add to Home Screen**. Open it once on WiFi before using it offline.
+
+### Who can do what
+| | Owner | Coach | Charter (bullpen device) |
+|---|---|---|---|
+| Chart pens, undo, fix own pens | ✓ | ✓ | ✓ |
+| See roster and all pens | ✓ | ✓ | ✓ |
+| Edit roster | ✓ | ✓ | |
+| Change pitcher / edit someone else's pen, delete pens | ✓ | ✓ | |
+| Team settings (pitch types, defaults), invites | ✓ | | |
+
+The database enforces these rules, not just the screens.
 
 ## How it works
 - **Offline first.** Every pitch is saved on the device the moment it's logged. Pens upload when the device is online (automatically, and right away when a pen ends). The home screen shows "All synced" or how many pens are waiting. Records get their ids on the device, so a half-finished upload just finishes later, never duplicates.
@@ -54,7 +65,7 @@ Supabase's built-in email only delivers to people on your own Supabase team, a c
 ## Database
 Supabase project `cypryodxjfxgfhqqcweq` (us-east-1). Migrations applied:
 1. `bullpen_foundation`, 2. `move_team_helpers_private`, 3. `index_created_by_fkeys` (applied 2026-12-02 from an earlier session; their SQL isn't in this repo yet. The live database is the source of truth: `supabase db pull` with the Supabase CLI recreates them)
-4. `20261202171225_bullpen_zone_targets.sql` (in `supabase/migrations/`)
+4. `20261202171225_bullpen_zone_targets.sql` and 5. `20261202175933_bullpen_charter_role.sql` (in `supabase/migrations/`)
 
 Rules for new tables: prefix with the tool name, `team_id` on every row, RLS on, and explicit grants (automatic API grants are off for this project).
 
@@ -62,11 +73,10 @@ Rules for new tables: prefix with the tool name, `team_id` on every row, RLS on,
 ```
 node tests/bullpen/geometry.test.mjs                    # zone math matches the database
 pip install playwright && playwright install chromium
-python3 tests/bullpen/run_tests.py                       # 48 browser checks, phone + iPad, offline, invites
+python3 tests/bullpen/run_tests.py                       # 57 browser checks: phone + iPad, offline, invites, charter
 ```
 The browser tests swap the Supabase library for `tests/bullpen/supabase-mock.js`, a stand-in that follows the same rules as the real database, so they run with no internet.
 
 ## Known limits / next up
-- Kids charting on a shared iPad use a coach's signed-in device for now. A limited "charter" login (log pens only) is planned before go-live.
 - Password reset needs custom SMTP (step 3).
 - Supabase free projects pause after 7 days with no database activity: open the app at least weekly in the off-season, or add a daily keep-awake job.

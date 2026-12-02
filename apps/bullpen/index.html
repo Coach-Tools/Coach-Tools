@@ -55,7 +55,7 @@
     <div>
       <div class="card hide" id="resumeCard"></div>
       <div class="card"><h2>Start a pen</h2>
-        <div id="noPlayers" class="hide"><p>Add your pitchers to the roster first.</p><button class="go" id="toRoster2">Add pitchers</button></div>
+        <div id="noPlayers" class="hide"><p id="noPlayersMsg">Add your pitchers to the roster first.</p><button class="go" id="toRoster2">Add pitchers</button></div>
         <div id="startForm">
           <label for="pSel">Pitcher</label><select id="pSel"></select>
           <label for="penType">Type</label><select id="penType"><option>Bullpen</option><option>Live BP</option><option>Flat ground</option><option>Game warmup</option></select>
@@ -95,9 +95,12 @@
 <section id="vTeam" class="hide">
   <div class="nav2"><button data-home>‹ Back</button></div>
   <div class="card"><h2 id="tmName"></h2><p class="note" id="tmInfo" style="margin-top:0"></p></div>
-  <div class="card" id="inviteCard"><h2>Invite a coach</h2>
+  <div class="card" id="inviteCard"><h2>Invite a coach or charter</h2>
     <p class="note" style="margin-top:0">They create an account with this email, then open the link you send them.</p>
-    <form id="iForm" novalidate><label for="iEmail">Coach's email</label><input id="iEmail" type="email" autocomplete="off">
+    <form id="iForm" novalidate><label for="iEmail">Email</label><input id="iEmail" type="email" autocomplete="off">
+      <label for="iRole">Access</label>
+      <select id="iRole"><option value="coach">Coach: full access to the team</option><option value="charter">Charter (bullpen iPad): chart pens only</option></select>
+      <p class="note" id="iRoleNote" style="margin:6px 0 0">Coaches can edit the roster, fix or delete any pen, and see everything.</p>
       <button class="go" type="submit" style="margin-top:10px">Create invite link</button></form>
     <p class="err" id="iErr" role="alert"></p>
     <div id="iList"></div>

@@ -36,14 +36,14 @@ export async function acceptInvite(token) {
   return must(await sb.rpc('accept_team_invite', { invite_token: token }));
 }
 
-export async function createInvite(teamId, email) {
-  const row = { id: crypto.randomUUID(), team_id: teamId, email: email.trim().toLowerCase(), role: 'coach', token: crypto.randomUUID() };
+export async function createInvite(teamId, email, role = 'coach') {
+  const row = { id: crypto.randomUUID(), team_id: teamId, email: email.trim().toLowerCase(), role, token: crypto.randomUUID() };
   must(await sb.from('team_invites').insert(row));
   return row;
 }
 
 export async function openInvites(teamId) {
-  return must(await sb.from('team_invites').select('id, email, token, created_at').eq('team_id', teamId).is('accepted_at', null).order('created_at', { ascending: false }));
+  return must(await sb.from('team_invites').select('id, email, role, token, created_at').eq('team_id', teamId).is('accepted_at', null).order('created_at', { ascending: false }));
 }
 
 export async function deleteInvite(id) { must(await sb.from('team_invites').delete().eq('id', id)); }

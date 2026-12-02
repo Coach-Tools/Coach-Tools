@@ -57,6 +57,10 @@ async function addPitchType(code) {
 }
 
 const player = id => st.players.find(p => p.id === id);
+// roles: owner + coach = staff (full access); charter = chart pens only (bullpen device)
+const isStaff = () => st.role === 'owner' || st.role === 'coach';
+const canEditPen = s => isStaff() || !s.charted_by || s.charted_by === st.user?.id;
+const canDeletePen = () => isStaff();
 const activePlayers = () => st.players.filter(p => p.active !== false).sort((a, b) => (parseInt(a.jersey) || 999) - (parseInt(b.jersey) || 999) || String(a.last_name).localeCompare(String(b.last_name)));
 
 async function saveSession(s) {
@@ -223,7 +227,7 @@ function mountModule() {
   if (module) return;
   module = createBullpen({
     root: $('main'), show, setHeader, player, players: activePlayers, pitchTypes, addPitchType,
-    save: saveSession, remove: removeSession, exit: renderHome,
+    save: saveSession, remove: removeSession, exit: renderHome, canEdit: canEditPen, canDelete: canDeletePen,
   });
 }
 
@@ -243,6 +247,9 @@ async function renderHome() {
   const d = await defaults();
   $('oT').checked = d.intended_enabled; $('oV').checked = d.velo_enabled; view = d.chart_view; src = d.velo_source; tmode = d.target_mode; setSeg();
   $('oDRow').classList.toggle('hide', st.role !== 'owner'); $('oD').checked = false;
+  $('toRoster').classList.toggle('hide', !isStaff()); $('toRoster2').classList.toggle('hide', !isStaff());
+  $('noPlayersMsg').textContent = isStaff() ? 'Add your pitchers to the roster first.' : 'No pitchers yet. Ask a coach to add them to the roster.';
+  $('toTeam').textContent = isStaff() ? 'Team & coaches' : 'Team & sign out';
 }
 function refreshHome() {
   renderSync(syncing ? 'busy' : undefined);
@@ -295,7 +302,7 @@ $('start').onclick = async () => {
   await saveSession(s); module.startChart(s);
 };
 for (const b of document.querySelectorAll('[data-home]')) b.onclick = renderHome;
-$('toRoster').onclick = $('toRoster2').onclick = () => { editing = null; renderRoster(); };
+$('toRoster').onclick = $('toRoster2').onclick = () => { if (isStaff()) { editing = null; renderRoster(); } };
 $('toTeam').onclick = renderTeam;
 
 // ---------------- roster
@@ -332,30 +339,37 @@ $('pForm').onsubmit = async e => {
 async function renderTeam() {
   show('vTeam');
   $('tmName').textContent = st.team.name;
-  $('tmInfo').textContent = [st.team.school, `You are the team ${st.role === 'owner' ? 'owner' : 'coach'}`, st.user?.email].filter(Boolean).join(' · ');
+  const roleText = { owner: 'You are the team owner', coach: 'You are a team coach', charter: 'Charter login: chart pens only (roster, deleting pens and team settings are for coaches)' }[st.role] || '';
+  $('tmInfo').textContent = [st.team.school, roleText, st.user?.email].filter(Boolean).join(' · ');
   $('inviteCard').classList.toggle('hide', st.role !== 'owner');
   $('devInfo').innerHTML = `Pens save on this device first and upload when it's online. ${persistent() ? '' : '<b>This browser is not keeping data between visits; use a normal (not private) window.</b> '}` +
     `On an iPad, install it: Safari → Share → <b>Add to Home Screen</b>. Open it once on WiFi before going offline.`;
   if (st.role === 'owner' && isOnline()) {
     try {
       const n = await memberCount(st.team.id);
-      $('tmInfo').textContent += ` · ${n} ${n === 1 ? 'coach' : 'coaches'} on this team`;
+      $('tmInfo').textContent += ` · ${n} ${n === 1 ? 'person' : 'people'} on this team`;
       renderInvites(await openInvites(st.team.id));
     } catch (e) { $('iList').innerHTML = ''; }
   } else $('iList').innerHTML = st.role === 'owner' ? '<p class="note">Connect to the internet to manage invites.</p>' : '';
 }
 const inviteLink = token => `${location.origin}/?invite=${token}`;
 function renderInvites(list) {
-  $('iList').innerHTML = list.length ? '<h2 style="font-size:20px;margin-top:14px">Waiting to join</h2>' + list.map(i => `<div style="margin-bottom:12px"><b>${esc(i.email)}</b><div class="invite">${esc(inviteLink(i.token))}</div><div class="bar"><button data-copy="${esc(i.token)}">Copy link</button><button data-del="${esc(i.id)}">Cancel invite</button></div></div>`).join('') : '';
+  $('iList').innerHTML = list.length ? '<h2 style="font-size:20px;margin-top:14px">Waiting to join</h2>' + list.map(i => `<div style="margin-bottom:12px"><b>${esc(i.email)}</b> <span class="pill">${i.role === 'charter' ? 'charter' : 'coach'}</span><div class="invite">${esc(inviteLink(i.token))}</div><div class="bar"><button data-copy="${esc(i.token)}">Copy link</button><button data-del="${esc(i.id)}">Cancel invite</button></div></div>`).join('') : '';
   for (const b of $('iList').querySelectorAll('[data-copy]')) b.onclick = async () => { try { await navigator.clipboard.writeText(inviteLink(b.dataset.copy)); b.textContent = 'Copied'; } catch (e) { b.textContent = 'Copy blocked: select the link'; } };
   for (const b of $('iList').querySelectorAll('[data-del]')) b.onclick = async () => { await deleteInvite(b.dataset.del); renderTeam(); };
 }
 $('iForm').onsubmit = async e => {
   e.preventDefault(); const email = $('iEmail').value.trim();
-  if (!/^\S+@\S+\.\S+$/.test(email)) { $('iErr').textContent = 'Enter the coach\'s email.'; return; }
+  if (!/^\S+@\S+\.\S+$/.test(email)) { $('iErr').textContent = 'Enter their email.'; return; }
   if (!isOnline()) { $('iErr').textContent = 'Connect to the internet to create an invite.'; return; }
-  try { await createInvite(st.team.id, email); $('iEmail').value = ''; $('iErr').textContent = ''; renderTeam(); }
+  try { await createInvite(st.team.id, email, $('iRole').value); $('iEmail').value = ''; $('iErr').textContent = ''; renderTeam(); }
   catch (err) { $('iErr').textContent = err.message; }
+};
+
+$('iRole').onchange = () => {
+  $('iRoleNote').textContent = $('iRole').value === 'charter'
+    ? 'For the shared bullpen iPad. Can start pens, chart, and fix its own pens. Can\'t edit the roster, delete pens, or change team settings. Use an email made for the device, e.g. a team Gmail.'
+    : 'Coaches can edit the roster, fix or delete any pen, and see everything.';
 };
 
 // ---------------- boot

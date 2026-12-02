@@ -188,6 +188,56 @@ with sync_playwright() as pw:
         check(bottom <= h, f'{name}: Log button visible without scrolling ({bottom:.0f} <= {h})')
     ctx2.close()
 
+    # --- charter login for the bullpen iPad
+    page.goto(BASE + '/'); page.wait_for_selector('#vHome:not(.hide)')
+    page.click('#toTeam'); page.fill('#iEmail', 'bullpen@parkview.test'); page.select_option('#iRole', 'charter')
+    check('chart pens only' in page.inner_text('#iRole') and 'shared bullpen iPad' in page.inner_text('#iRoleNote'), 'invite form explains the charter option')
+    page.click('#iForm button[type=submit]'); page.wait_for_timeout(500)
+    clink = page.locator('#iList > div', has_text='bullpen@parkview.test').locator('.invite').inner_text()
+    check('charter' in page.inner_text('#iList'), 'pending invite is labeled charter')
+    seed3 = json.dumps(json.dumps(mockdb(page)))
+    ctx3 = browser.new_context(viewport={'width': 820, 'height': 1180}, has_touch=True, is_mobile=True)
+    setup(ctx3)
+    ctx3.add_init_script(f"if(!sessionStorage.getItem('seeded')){{localStorage.setItem('mockdb',{seed3});sessionStorage.setItem('seeded','1')}}")
+    p3 = ctx3.new_page(); p3.on('pageerror', lambda e: errors.append('charter: ' + str(e)))
+    p3.goto(clink)
+    p3.wait_for_selector('#vLogin:not(.hide)')
+    p3.click('#lSwap'); p3.fill('#lEmail', 'bullpen@parkview.test'); p3.fill('#lPass', 'password123'); p3.click('#lGo')
+    p3.wait_for_selector('#vHome:not(.hide)'); p3.wait_for_timeout(1500)
+    check(p3.is_hidden('#toRoster'), 'charter: no Roster button')
+    check(p3.inner_text('#toTeam') == 'Team & sign out', 'charter: team button is just Team & sign out')
+    # chart a pen with undo
+    p3.select_option('#pSel', label='#8 Sam Lee (LHP, 2028)'); p3.click('#start'); p3.wait_for_selector('#vChart:not(.hide)')
+    for (tx, ty), (ax, ay), t in [((0, 22), (1, 21), 'FB'), ((-5, 30), (-4, 28), 'CH')]:
+        p3.mouse.click(*inch(p3, tx, ty)); p3.mouse.click(*inch(p3, ax, ay)); p3.click(f'#types button[data-t={t}]'); p3.click('#log')
+    p3.click('#undo'); p3.click('#log')
+    p3.click('#end'); p3.click('#end'); p3.wait_for_selector('#vSum:not(.hide)')
+    check(p3.is_visible('#sWho') and p3.is_hidden('#sDel'), 'charter: own pen can change pitcher, cannot delete')
+    p3.click('#hDone'); p3.wait_for_timeout(2500)
+    check('All synced' in p3.inner_text('#syncText'), f"charter: pen uploads ({p3.inner_text('#syncText')})")
+    db3 = mockdb(p3)
+    mine = [x for x in db3['bullpen_sessions'] if x['player_id'] and x['charted_by'] != db3['teams'][0]['created_by']]
+    check(len(mine) == 1 and len([q for q in db3['bullpen_pitches'] if q['session_id'] == mine[0]['id']]) == 2, 'charter: pen + 2 pitches saved to the database')
+    # a coach's pen: read-only for the charter
+    owner_pen = [b for b in p3.locator('#hist button').all() if 'Jake Miller' in b.inner_text()]
+    if owner_pen:
+        owner_pen[0].click(); p3.wait_for_selector('#vSum:not(.hide)')
+        check(p3.is_hidden('#sWho') and p3.is_hidden('#sDel'), "charter: a coach's pen is view-only")
+        p3.click('#hDone')
+    else: check(False, "charter: sees the coach's pen in history")
+    # the database itself refuses what the screens hide
+    res = p3.evaluate("""async () => {
+      const { createClient } = window.supabase; const c = createClient('x', 'y', { auth: { storageKey: 'bullpen-auth' } });
+      const db = JSON.parse(localStorage.getItem('mockdb')); const team = db.teams[0].id;
+      const coachPen = db.bullpen_sessions.find(s => s.charted_by === db.teams[0].created_by);
+      const a = await c.from('players').insert({ id: crypto.randomUUID(), team_id: team, first_name: 'Sneaky' });
+      await c.from('bullpen_sessions').delete().eq('id', coachPen.id);
+      const after = JSON.parse(localStorage.getItem('mockdb'));
+      return { playerBlocked: !!a.error, penStillThere: after.bullpen_sessions.some(s => s.id === coachPen.id) };
+    }""")
+    check(res['playerBlocked'] and res['penStillThere'], f'charter: database blocks roster edits and deleting a coach pen {res}')
+    ctx3.close()
+
     page.set_viewport_size({'width': 375, 'height': 600})
     page.click('#vTeam [data-home]'); page.click('#start'); page.wait_for_selector('#vChart:not(.hide)')
     bottom = page.evaluate("document.getElementById('log').getBoundingClientRect().bottom")
