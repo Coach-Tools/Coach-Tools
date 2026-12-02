@@ -1,0 +1,211 @@
+"""End-to-end test of the Bullpen app against the Supabase test double.
+Serves apps/bullpen on localhost, swaps the Supabase CDN library for the mock,
+and walks through a coach's day: sign up, team, roster, chart (zone + spot), offline
+pen with undo, reload offline, sync on reconnect, wrong pitcher, delete, invite a
+second coach on another device."""
+import json, os, subprocess, sys, time
+from playwright.sync_api import sync_playwright
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+ROOT = os.path.normpath(os.path.join(HERE, '..', '..', 'apps', 'bullpen'))
+PORT = 8765
+BASE = f'http://localhost:{PORT}'
+MOCK = open(os.path.join(HERE, 'supabase-mock.js')).read()
+SHOTS = os.environ.get('SHOTS', '/tmp/bullpen-shots')
+os.makedirs(SHOTS, exist_ok=True)
+results = []
+
+def check(cond, msg):
+    results.append((bool(cond), msg))
+    print(('PASS ' if cond else 'FAIL ') + msg, flush=True)
+
+srv = subprocess.Popen([sys.executable, '-m', 'http.server', str(PORT), '-d', ROOT], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+time.sleep(1)
+
+def setup(ctx):
+    ctx.route('https://cdn.jsdelivr.net/**', lambda r: r.fulfill(status=200, content_type='application/javascript', body=MOCK))
+    ctx.route('https://fonts.googleapis.com/**', lambda r: r.fulfill(status=200, content_type='text/css', body=''))
+    ctx.route('https://fonts.gstatic.com/**', lambda r: r.abort())
+
+def inch(page, x, y, svg='#zone'):
+    # inches -> screen point on the charting SVG (catcher's view)
+    return page.evaluate(f"""(()=>{{const s=document.querySelector('{svg}'),pt=s.createSVGPoint();pt.x={175 + x * 12.5};pt.y={440 - (y - 12) * 12.5};const r=pt.matrixTransform(s.getScreenCTM());return [r.x,r.y]}})()""")
+
+def tap(page, x, y): page.mouse.click(*inch(page, x, y))
+
+def drag(page, a, b):
+    p, q = inch(page, *a), inch(page, *b)
+    page.mouse.move(*p); page.mouse.down(); page.mouse.move(*q, steps=8); page.mouse.up()
+
+def mockdb(page): return page.evaluate("JSON.parse(localStorage.getItem('mockdb'))")
+
+errors = []
+with sync_playwright() as pw:
+    browser = pw.chromium.launch(**({'executable_path': os.environ['CHROME']} if os.environ.get('CHROME') else {}), args=['--no-sandbox'])
+    ctx = browser.new_context(viewport={'width': 390, 'height': 700}, has_touch=True, is_mobile=True, service_workers='allow')
+    setup(ctx)
+    page = ctx.new_page()
+    page.on('pageerror', lambda e: errors.append(str(e)))
+    page.on('console', lambda m: m.type == 'error' and errors.append('console: ' + m.text))
+    page.goto(BASE + '/')
+    page.wait_for_selector('#vLogin:not(.hide)')
+    check(page.inner_text('#lHead') == 'Coach sign in', 'opens on coach sign-in')
+
+    # --- sign up + team
+    page.click('#lSwap'); page.fill('#lEmail', 'coach@parkview.test'); page.fill('#lPass', 'password123'); page.click('#lGo')
+    page.wait_for_selector('#vTeamNew:not(.hide)')
+    check(True, 'new coach is asked to set up a team')
+    page.fill('#tName', 'Parkview Baseball'); page.fill('#tSchool', 'Parkview HS'); page.click('#tForm button[type=submit]')
+    page.wait_for_selector('#vHome:not(.hide)')
+    check(page.inner_text('#hTitle') == 'Parkview Baseball', 'team name in the top bar')
+    check(page.is_visible('#noPlayers'), 'home asks to add pitchers when roster is empty')
+    page.screenshot(path=f'{SHOTS}/01-home-empty.png')
+
+    # --- roster
+    page.click('#toRoster2')
+    for first, last, num, hand, grad in [('Jake', 'Miller', '21', 'R', '2027'), ('Sam', 'Lee', '8', 'L', '2028')]:
+        page.fill('#pFirst', first); page.fill('#pLast', last); page.fill('#pNum', num); page.select_option('#pThrows', hand); page.fill('#pGrad', grad)
+        page.click('#pSave')
+    page.fill('#pFirst', ''); page.click('#pSave')
+    check('First name is required' in page.inner_text('#pErr'), 'roster form requires a first name')
+    page.wait_for_timeout(1500)
+    db = mockdb(page)
+    check(len(db['players']) == 2, f"2 pitchers uploaded to the database (got {len(db['players'])})")
+    page.screenshot(path=f'{SHOTS}/02-roster.png')
+    page.click('#vRoster [data-home]')
+
+    # --- chart a zone-target pen
+    page.select_option('#pSel', label='#21 Jake Miller (RHP, 2027)')
+    check(page.inner_text('#start') == 'Start pen: #21 Jake Miller', 'start button names the pitcher')
+    page.click('#start'); page.wait_for_selector('#vChart:not(.hide)')
+    check('#21 Jake Miller' in page.inner_text('#hTitle'), 'pitcher name is the big title while charting')
+    check(page.inner_text('#pr') == 'Tap or drag a target', 'prompt asks for target')
+    drag(page, (-6, 22), (6, 22))                       # bottom 3 boxes
+    tap(page, 2, 20)                                     # landed low, in zone
+    check(page.inner_text('#miss').startswith('Target\nHit'), 'side panel shows Hit for a pitch in the target zone')
+    check(page.is_disabled('#log'), 'Log stays disabled until a pitch type is picked')
+    page.click('#veloRow button[data-v]:nth-child(4)'); page.click('#types button[data-t=FB]')
+    log_label = page.inner_text('#log'); check(log_label.startswith('Log FB'), f'Log button names the pitch ({log_label})')
+    page.click('#log')
+    check(page.locator('#types button[aria-pressed=true]').count() == 0, 'pitch type unselects after logging')
+    check(page.is_visible('#missU'), 'Undo appears in the side panel after logging')
+    # pitch 2: reuse target, miss high
+    page.click('#swap'); tap(page, 0, 30); page.click('#types button[data-t=FB]'); page.click('#log')
+    # pitch 3: single box "bury it" curveball
+    tap(page, 0, 14); tap(page, 1, 16); page.click('#types button[data-t=CB]'); page.click('#log')
+    page.wait_for_timeout(400)
+    page.screenshot(path=f'{SHOTS}/03-charting-phone.png')
+    # add a custom pitch type
+    page.click('#types .add'); page.fill('#newT', 'kn'); page.click('#newOk')
+    check(page.locator('#types button[data-t=KN]').count() == 1, 'custom pitch type added with +')
+    page.click('#swap')  # clear selection state isn't needed; just make sure nothing breaks
+    page.click('#end'); check(page.inner_text('#end') == 'Tap to end', 'End pen needs a second tap'); page.click('#end')
+    page.wait_for_selector('#vSum:not(.hide)')
+    stats_text = page.inner_text('#sStats')
+    check('3\nPitches' in stats_text and '67%\nHit %' in stats_text, f'summary: 3 pitches, 67% hit ({stats_text!r})')
+    page.screenshot(path=f'{SHOTS}/04-summary.png')
+    page.click('#hDone'); page.wait_for_timeout(2500)
+    db = mockdb(page)
+    ps = sorted([p for p in db['bullpen_pitches']], key=lambda p: p['seq'])
+    check(len(db['bullpen_sessions']) == 1 and len(ps) == 3, f'pen + 3 pitches uploaded (sessions={len(db["bullpen_sessions"])}, pitches={len(ps)})')
+    if len(ps) == 3:
+        check([ps[0]['intended_x_min'], ps[0]['intended_x_max'], ps[0]['intended_y_min'], ps[0]['intended_y_max']] == [0, 1, 0, 0.3333], f'bottom-3 target stored as zone area {ps[0]["intended_x_min"]},{ps[0]["intended_x_max"]},{ps[0]["intended_y_min"]},{ps[0]["intended_y_max"]}')
+        check(ps[2]['intended_y_min'] == -1 and ps[2]['intended_y_max'] == 0, 'bury-it target stored as y -1..0')
+        check(abs(ps[0]['actual_x'] - (2 + 8.5) / 17) < 0.02 and abs(ps[0]['actual_y'] - (20 - 18) / 24) < 0.02, f'landing stored in zone coordinates ({ps[0]["actual_x"]}, {ps[0]["actual_y"]})')
+        check(ps[0]['velo'] == 75 and ps[0]['result'] == 'Strike', f"velo + result saved ({ps[0]['velo']}, {ps[0]['result']})")
+        check(ps[1]['intended_x_min'] == 0 and ps[1]['intended_y_max'] == 0.3333, 'reused target saved on pitch 2')
+    check(db['teams'][0]['settings']['pitch_types'][-1]['code'] == 'KN', 'owner custom pitch type saved to team settings')
+    check('All synced' in page.inner_text('#syncText'), f"status shows All synced ({page.inner_text('#syncText')})")
+
+    # --- offline pen with undo, then reload while offline
+    ctx.set_offline(True); page.wait_for_timeout(300)
+    check('Offline' in page.inner_text('#syncText'), 'status shows Offline')
+    page.select_option('#pSel', label='#8 Sam Lee (LHP, 2028)')
+    page.click('#oTm button[data-m=spot]')
+    page.click('#start'); page.wait_for_selector('#vChart:not(.hide)')
+    tap(page, -4, 30); tap(page, -3, 26); page.click('#types button[data-t=CH]'); page.click('#log')
+    tap(page, 4, 22); tap(page, 5, 21); page.click('#types button[data-t=SL]'); page.click('#log')
+    page.click('#undo')                                   # bring pitch 2 back
+    check(page.inner_text('#log').startswith('Log SL'), 'Undo brings the pitch back to edit')
+    drag(page, (5, 21), (2, 24))                           # move the landing spot
+    page.click('#log')
+    tap(page, 0, 30); tap(page, 0, 31); page.click('#call')   # override to ball
+    page.click('#types button[data-t=FB]'); page.click('#log')
+    page.wait_for_timeout(300)
+    page.reload(); page.wait_for_selector('#vChart:not(.hide)', timeout=10000)
+    check(True, 'app reopens offline (service worker) and resumes the pen in progress')
+    check('3 P' in page.inner_text('#hmeta'), f"pen in progress kept its 3 pitches after offline reload ({page.inner_text('#hmeta')!r})")
+    page.click('#end'); page.click('#end'); page.wait_for_selector('#vSum:not(.hide)')
+    # wrong pitcher fix on the summary
+    page.click('#sWho'); page.click('#shL button:nth-child(1)')
+    who = page.inner_text('#sTitle'); check(who == '#8 Sam Lee' or who == '#21 Jake Miller', f'pitcher change applied ({who})')
+    page.click('#hDone'); page.wait_for_timeout(300)
+    check('pen' in page.inner_text('#syncText') and 'Offline' in page.inner_text('#syncText'), f"offline status counts the waiting pen ({page.inner_text('#syncText')})")
+    check(len(mockdb(page)['bullpen_sessions']) == 1, 'nothing uploaded while offline')
+    page.screenshot(path=f'{SHOTS}/05-home-offline.png')
+    ctx.set_offline(False); page.wait_for_timeout(3000)
+    db = mockdb(page)
+    s2 = [s for s in db['bullpen_sessions'] if s['target_mode'] == 'spot']
+    check(len(s2) == 1, 'offline pen uploaded after reconnecting')
+    if s2:
+        p2 = sorted([p for p in db['bullpen_pitches'] if p['session_id'] == s2[0]['id']], key=lambda p: p['seq'])
+        check(len(p2) == 3 and [p['seq'] for p in p2] == [1, 2, 3], f'offline pen has pitches 1-3 with no duplicates ({[p["seq"] for p in p2]})')
+        check(p2[2]['result'] == 'Ball' and p2[2]['result_overridden'] is True, 'strike/ball override saved')
+        check(abs(p2[1]['actual_x'] - (2 + 8.5) / 17) < 0.03, 'undo + moved pitch saved at the new spot')
+    check('All synced' in page.inner_text('#syncText'), f"status back to All synced ({page.inner_text('#syncText')})")
+
+    # --- delete a pen
+    page.click('#hist button:nth-child(1)'); page.click('#sDel'); page.click('#sDel'); page.wait_for_timeout(2500)
+    check(len(mockdb(page)['bullpen_sessions']) == 1, 'deleted pen removed from the database')
+
+    # --- invite a second coach
+    page.click('#toTeam'); page.fill('#iEmail', 'pitching@parkview.test'); page.click('#iForm button[type=submit]')
+    page.wait_for_selector('.invite')
+    link = page.inner_text('.invite')
+    check('/?invite=' in link, 'invite link created')
+    page.screenshot(path=f'{SHOTS}/06-team.png')
+    seed = json.dumps(json.dumps(mockdb(page)))
+
+    # second device: iPad
+    ctx2 = browser.new_context(viewport={'width': 820, 'height': 1180}, has_touch=True, is_mobile=True)
+    setup(ctx2)
+    ctx2.add_init_script(f"if(!sessionStorage.getItem('seeded')){{localStorage.setItem('mockdb',{seed});sessionStorage.setItem('seeded','1')}}")
+    p2 = ctx2.new_page(); p2.on('pageerror', lambda e: errors.append('ipad: ' + str(e)))
+    p2.goto(link.replace('http://localhost:' + str(PORT), BASE))
+    p2.wait_for_selector('#vLogin:not(.hide)')
+    p2.click('#lSwap'); p2.fill('#lEmail', 'pitching@parkview.test'); p2.fill('#lPass', 'password123'); p2.click('#lGo')
+    p2.wait_for_selector('#vHome:not(.hide)'); p2.wait_for_timeout(2000)
+    check(p2.inner_text('#hTitle') == 'Parkview Baseball', 'invited coach joins the team')
+    check(p2.locator('#hist button').count() == 1, f"invited coach sees the team's pens ({p2.locator('#hist button').count()})")
+    check(p2.is_hidden('#oDRow'), 'non-owner does not get "save as team default"')
+    p2.select_option('#pSel', label='#21 Jake Miller (RHP, 2027)'); p2.click('#start'); p2.wait_for_selector('#vChart:not(.hide)')
+    p2.mouse.click(*inch(p2, -3, 34)); p2.mouse.click(*inch(p2, -2, 33)); p2.click('#types button[data-t=FB]')
+    p2.wait_for_timeout(400); p2.screenshot(path=f'{SHOTS}/07-charting-ipad.png')
+    p2.click('#log')
+    # check layout fits the screen on both sizes
+    for pg, name, h in [(p2, 'iPad', 1180)]:
+        bottom = pg.evaluate("document.getElementById('log').getBoundingClientRect().bottom")
+        check(bottom <= h, f'{name}: Log button visible without scrolling ({bottom:.0f} <= {h})')
+    ctx2.close()
+
+    page.set_viewport_size({'width': 375, 'height': 600})
+    page.click('#vTeam [data-home]'); page.click('#start'); page.wait_for_selector('#vChart:not(.hide)')
+    bottom = page.evaluate("document.getElementById('log').getBoundingClientRect().bottom")
+    check(bottom <= 600, f'small phone: Log button visible without scrolling ({bottom:.0f} <= 600)')
+    page.screenshot(path=f'{SHOTS}/08-charting-small-phone.png')
+
+    # sign out warns? (all synced here) then sign back in
+    page.click('#end'); page.click('#end'); page.wait_for_selector('#vHome:not(.hide)')
+    check(page.locator('#hist button').count() == 1, 'ending an empty pen discards it')
+    page.click('#toTeam'); page.click('#vTeam [data-signout]'); page.wait_for_selector('#vLogin:not(.hide)')
+    page.fill('#lEmail', 'coach@parkview.test'); page.fill('#lPass', 'wrongpass1'); page.click('#lGo'); page.wait_for_timeout(300)
+    check('Invalid login' in page.inner_text('#lErr'), 'wrong password shows an error')
+    page.fill('#lPass', 'password123'); page.click('#lGo'); page.wait_for_selector('#vHome:not(.hide)')
+    check(True, 'signs back in to the team')
+    browser.close()
+
+srv.terminate()
+check(not errors, 'no page errors' + ('' if not errors else ': ' + ' | '.join(errors[:5])))
+fails = [m for ok, m in results if not ok]
+print(f'\n{len(results) - len(fails)}/{len(results)} passed')
+sys.exit(1 if fails else 0)

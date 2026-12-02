@@ -1,0 +1,112 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Bullpen</title>
+<meta name="theme-color" content="#1f4f8f">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="apple-mobile-web-app-title" content="Bullpen">
+<link rel="manifest" href="/manifest.webmanifest">
+<link rel="icon" href="/icons/icon-192.png">
+<link rel="apple-touch-icon" href="/icons/apple-touch-icon.png">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700&family=Barlow:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/styles.css">
+</head><body>
+<header><div class="row"><h1 id="hTitle">Bullpen</h1><div class="meta" id="hmeta"></div></div></header>
+<main id="main">
+
+<section id="vBoot"><p class="note">Loading…</p></section>
+
+<section id="vLogin" class="hide">
+  <div class="card login">
+    <h2 id="lHead">Coach sign in</h2>
+    <form id="lForm" novalidate>
+      <label for="lEmail">Email</label><input id="lEmail" type="email" autocomplete="email" required>
+      <label for="lPass">Password</label><input id="lPass" type="password" autocomplete="current-password" required minlength="8">
+      <button class="go" id="lGo" type="submit" style="margin-top:14px">Sign in</button>
+    </form>
+    <p class="err" id="lErr" role="alert"></p>
+    <button class="linkbtn" id="lSwap" type="button">New coach? Create an account</button><br>
+    <button class="linkbtn" id="lReset" type="button">Forgot password?</button>
+    <p class="note" id="lNote">Only coaches sign in. Your team's data is private to your team.</p>
+  </div>
+</section>
+
+<section id="vTeamNew" class="hide">
+  <div class="card login">
+    <h2>Set up your team</h2>
+    <p class="note" style="margin-top:0">If another coach invited you, open the invite link they sent instead.</p>
+    <form id="tForm" novalidate>
+      <label for="tName">Team name</label><input id="tName" placeholder="e.g. Parkview Baseball" required>
+      <label for="tSchool">School (optional)</label><input id="tSchool">
+      <button class="go" type="submit" style="margin-top:14px">Create team</button>
+    </form>
+    <p class="err" id="tErr" role="alert"></p>
+    <button class="linkbtn" data-signout type="button">Sign out</button>
+  </div>
+</section>
+
+<section id="vHome" class="hide">
+  <div class="sync" id="syncLine"><i></i><span id="syncText"></span><button class="sm" id="syncNow">Sync now</button></div>
+  <div class="nav2"><button id="toRoster">Roster</button><button id="toTeam">Team &amp; coaches</button></div>
+  <div class="home-grid">
+    <div>
+      <div class="card hide" id="resumeCard"></div>
+      <div class="card"><h2>Start a pen</h2>
+        <div id="noPlayers" class="hide"><p>Add your pitchers to the roster first.</p><button class="go" id="toRoster2">Add pitchers</button></div>
+        <div id="startForm">
+          <label for="pSel">Pitcher</label><select id="pSel"></select>
+          <label for="penType">Type</label><select id="penType"><option>Bullpen</option><option>Live BP</option><option>Flat ground</option><option>Game warmup</option></select>
+          <div style="margin-top:12px">
+            <label class="tog"><span>Chart the target<small>Pick the target, then tap where it landed</small></span><input type="checkbox" id="oT"></label>
+            <div class="tog" id="tmRow"><span>Target by<small>Zone: tap or drag boxes. Spot: exact point.</small></span><div class="seg" id="oTm" style="width:60%"><button type="button" data-m="zone">Zone</button><button type="button" data-m="spot">Exact spot</button></div></div>
+            <label class="tog"><span>Track velo<small>Hide the velo buttons on days without a gun</small></span><input type="checkbox" id="oV"></label>
+            <div class="tog" id="srcRow"><span>Velo from</span><div class="seg" id="oSrc" style="width:60%"><button type="button" data-s="Radar gun">Radar gun</button><button type="button" data-s="Pocket Radar">Pocket Radar</button></div></div>
+            <div class="tog"><span>View</span><div class="seg" id="oView" style="width:60%"><button type="button" data-v="catcher">Catcher</button><button type="button" data-v="pitcher">Pitcher</button></div></div>
+            <label class="tog" id="oDRow"><span>Save these as team default</span><input type="checkbox" id="oD"></label>
+          </div>
+          <button class="go" id="start" style="margin-top:8px">Start pen</button>
+        </div>
+      </div>
+    </div>
+    <div class="card"><h2>Past pens</h2><div class="list" id="hist"></div><button class="linkbtn hide" id="histMore">Show more</button></div>
+  </div>
+</section>
+
+<section id="vRoster" class="hide">
+  <div class="nav2"><button data-home>‹ Back</button></div>
+  <div class="home-grid">
+    <div class="card"><h2 id="pfHead">Add a pitcher</h2>
+      <form id="pForm" novalidate>
+        <div class="row2"><div><label for="pFirst">First name</label><input id="pFirst" autocomplete="off" required></div><div><label for="pLast">Last name</label><input id="pLast" autocomplete="off"></div></div>
+        <div class="row3"><div><label for="pNum">Jersey #</label><input id="pNum" inputmode="numeric"></div><div><label for="pThrows">Throws</label><select id="pThrows"><option>R</option><option>L</option></select></div><div><label for="pGrad">Grad year</label><input id="pGrad" inputmode="numeric" maxlength="4"></div></div>
+        <label class="tog" id="pActiveRow"><span>Active<small>Inactive pitchers stay in history but leave the picker</small></span><input type="checkbox" id="pActive" checked></label>
+        <div class="bar" style="margin-top:10px"><button class="go" type="submit" id="pSave">Add to roster</button></div>
+        <button class="linkbtn hide" type="button" id="pCancel">Cancel edit</button>
+      </form>
+      <p class="err" id="pErr" role="alert"></p>
+    </div>
+    <div class="card"><h2>Roster</h2><div class="plist" id="plist"></div></div>
+  </div>
+</section>
+
+<section id="vTeam" class="hide">
+  <div class="nav2"><button data-home>‹ Back</button></div>
+  <div class="card"><h2 id="tmName"></h2><p class="note" id="tmInfo" style="margin-top:0"></p></div>
+  <div class="card" id="inviteCard"><h2>Invite a coach</h2>
+    <p class="note" style="margin-top:0">They create an account with this email, then open the link you send them.</p>
+    <form id="iForm" novalidate><label for="iEmail">Coach's email</label><input id="iEmail" type="email" autocomplete="off">
+      <button class="go" type="submit" style="margin-top:10px">Create invite link</button></form>
+    <p class="err" id="iErr" role="alert"></p>
+    <div id="iList"></div>
+  </div>
+  <div class="card"><h2>This device</h2><p class="note" id="devInfo" style="margin-top:0"></p>
+    <button data-signout type="button">Sign out</button></div>
+</section>
+
+</main>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.6/dist/umd/supabase.js"></script>
+<script type="module" src="/js/app.js"></script>
+</body></html>

@@ -1,0 +1,72 @@
+# Coach Tools
+
+Standalone tools for coaching staffs, built to plug into the Parkview Team Hub later.
+First tool: **Bullpen**, pitch-by-pitch bullpen charting that works offline on an iPad.
+
+```
+apps/bullpen/                 the Bullpen web app (plain HTML/JS, no build step)
+  index.html, styles.css      app shell
+  config.js                   Supabase project URL + public (anon) key
+  js/app.js                   sign-in, team, roster, start/resume pens, history, sync status
+  js/sync.js                  Supabase calls + upload/download (local-first)
+  js/store.js                 on-device storage (IndexedDB)
+  modules/bullpen/            self-contained charting module (moves into the hub later)
+    geometry.js               zone coordinates, target areas, hit/miss math (matches the DB views)
+    charting.js               charting + pen summary screens
+  sw.js, manifest.webmanifest, icons/   installable + offline
+  vercel.json                 hosting headers
+supabase/migrations/          database changes (see "Database" below)
+tests/bullpen/                browser tests against a stand-in database
+```
+
+## Setting it up (one time, about 10 minutes)
+
+### 1. Put it on the web with Vercel (free)
+1. Go to vercel.com → **Sign up** → **Continue with GitHub**, using the Coach-Tools GitHub account. Pick the free **Hobby** plan.
+2. **Add New… → Project** → import **Coach-Tools/coach-tools**.
+3. On the setup screen:
+   - **Root Directory:** click Edit → choose `apps/bullpen`
+   - **Framework Preset:** `Other`
+   - Leave Build Command, Output Directory and Install Command **empty** (there is nothing to build).
+4. **Deploy.** You get an address like `https://coach-tools-xxxx.vercel.app`. Every push to `main` redeploys automatically.
+
+### 2. Tell Supabase the app's address
+Supabase dashboard → project **coach-tools** → **Authentication → URL Configuration**:
+- **Site URL:** your Vercel address (e.g. `https://coach-tools-xxxx.vercel.app`)
+- **Redirect URLs:** add `https://coach-tools-xxxx.vercel.app/**`
+
+### 3. Sign-up emails (important for other coaches)
+Supabase's built-in email only delivers to people on your own Supabase team, a couple of messages per hour. Other coaches would never get a confirmation email. Two options:
+- **For the beta (simplest):** Authentication → **Sign In / Providers → Email** → turn **off "Confirm email"**. Coaches can create an account and start right away. Password-reset emails still won't reach them, so you reset passwords for them from the Supabase dashboard (Authentication → Users).
+- **Before a wider rollout:** add a free email service (Resend, Brevo, etc.) under Authentication → **Emails → SMTP Settings**, then turn "Confirm email" back on.
+
+### 4. First use
+1. Open the Vercel address, **create your coach account**, then **create your team**.
+2. **Roster**: add pitchers (first name required; last name, jersey, throws, grad year).
+3. **Team & coaches → Invite a coach**: enter their email, copy the link, and text/email it to them. They open the link, create an account **with that same email**, and they're on the team.
+4. On the bullpen iPad: open the address in **Safari → Share → Add to Home Screen**. Open it once on WiFi (signs in, downloads roster) before using it offline.
+
+## How it works
+- **Offline first.** Every pitch is saved on the device the moment it's logged. Pens upload when the device is online (automatically, and right away when a pen ends). The home screen shows "All synced" or how many pens are waiting. Records get their ids on the device, so a half-finished upload just finishes later, never duplicates.
+- **Positions, not box numbers.** Landing spots are stored as zone coordinates (x 0–1 left→right in catcher's view, y 0–1 bottom→top, −1..2 allowed). Zone targets are stored as the **area** they cover. The 9-box / 5×5 grid is only how the screen draws it.
+- **Privacy.** Each coach sees only his own teams' data (row-level security in the database). The key in `config.js` is the public key; it can't read anything without a signed-in coach on the team.
+
+## Database
+Supabase project `cypryodxjfxgfhqqcweq` (us-east-1). Migrations applied:
+1. `bullpen_foundation`, 2. `move_team_helpers_private`, 3. `index_created_by_fkeys` (applied 2026-12-02 from an earlier session; their SQL isn't in this repo yet. The live database is the source of truth: `supabase db pull` with the Supabase CLI recreates them)
+4. `20261202171225_bullpen_zone_targets.sql` (in `supabase/migrations/`)
+
+Rules for new tables: prefix with the tool name, `team_id` on every row, RLS on, and explicit grants (automatic API grants are off for this project).
+
+## Tests
+```
+node tests/bullpen/geometry.test.mjs                    # zone math matches the database
+pip install playwright && playwright install chromium
+python3 tests/bullpen/run_tests.py                       # 48 browser checks, phone + iPad, offline, invites
+```
+The browser tests swap the Supabase library for `tests/bullpen/supabase-mock.js`, a stand-in that follows the same rules as the real database, so they run with no internet.
+
+## Known limits / next up
+- Kids charting on a shared iPad use a coach's signed-in device for now. A limited "charter" login (log pens only) is planned before go-live.
+- Password reset needs custom SMTP (step 3).
+- Supabase free projects pause after 7 days with no database activity: open the app at least weekly in the off-season, or add a daily keep-awake job.

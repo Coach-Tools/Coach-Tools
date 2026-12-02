@@ -1,0 +1,21 @@
+# Build rules for Coach Tools (read before changing anything)
+
+Owner: a high school baseball coach (Parkview). Plain-language explanations; he is not a developer.
+Requirements live in the claude.ai project "Parkview Team Hub": `claude/bullpen-app-spec.md`, `claude/bullpen-app-handoff.md`, `claude/tool-architecture.md`.
+
+## Architecture
+- Each tool is built standalone first, then lifted into the Parkview Team Hub. Keep a tool's screens and logic in `apps/<tool>/modules/<tool>/`; outside dependencies (current user, team, player list, look/settings) come in through the module's `deps`.
+- **Bullpen is plain HTML/JS with no build step** (chosen 2026-12-02: packages can't be installed where it's being built). Don't add npm dependencies or a bundler without the coach's OK. Libraries load from a pinned CDN URL and are cached by `sw.js`.
+- Hosting: Vercel, root directory `apps/bullpen`, no build. Every push to `main` deploys to the live app, so test before pushing.
+
+## Data rules
+- Store **positions and areas, never box numbers**: landing spots as zone coordinates (x 0–1 = zone left→right in catcher's view, y 0–1 = bottom→top, −1..2 allowed); zone targets as `intended_x_min/x_max/y_min/y_max`. The grid is display only.
+- Local-first: write to IndexedDB first, upload in `js/sync.js`. Ids are created on the device (`crypto.randomUUID()`), uploads are upserts. Undo keeps a pitch's id. Upload order: players → team settings → deleted pens → pen rows → removed pitches → pitches.
+- Hit/miss math in `modules/bullpen/geometry.js` must match the database view `bullpen_pitch_detail`.
+- Every table: tool-name prefix, `team_id`, RLS on, explicit grants (auto-grants are OFF on this Supabase project). Run the Supabase security advisor after schema changes.
+- No green in the app's chrome/branding (rival school's color). Exception: selected target zones are light green.
+
+## Before pushing
+- `node tests/bullpen/geometry.test.mjs` and `python3 tests/bullpen/run_tests.py` must pass.
+- If you add files the app needs offline, add them to `SHELL` in `sw.js` and bump `VERSION`.
+- Never commit secrets: only the public anon key belongs in `config.js`.

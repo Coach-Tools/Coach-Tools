@@ -1,0 +1,338 @@
+// Bullpen charting + pen summary screens (self-contained module).
+// Everything outside this module comes in through `deps` (see createBullpen), so the
+// module can move into the Team Hub by supplying the hub's own versions of these.
+import {
+  ZX, ZB, ZT, BALL_R, XE, YE, cellOf, areaFromCells, isZone, inZone, missOf,
+  rowToPitch, pitchToRow, stats,
+} from './geometry.js';
+
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+
+// drawing space: inches -> SVG units
+const S = 12.5, YMIN = 12, W = 350, H = 440, X0 = 175;
+const toPx = (p, v) => [X0 + p.x * S * (v === 'pitcher' ? -1 : 1), H - (p.y - YMIN) * S];
+const fromPx = (px, py, v) => ({ x: +((px - X0) / S * (v === 'pitcher' ? -1 : 1)).toFixed(1), y: +((H - py) / S + YMIN).toFixed(1) });
+
+const TEMPLATE = `
+<section id="vChart" class="hide">
+  <div class="prompt"><b id="pr"></b><button class="sm" id="end">End pen</button></div>
+  <div class="fig"><svg id="zone" viewBox="0 0 ${W} ${H}" preserveAspectRatio="xMinYMid meet" role="img" aria-label="Strike zone, tap to mark"></svg>
+    <div class="miss hide" id="miss"></div></div>
+  <div class="ctl">
+    <div class="chips" id="types"></div>
+    <div class="addrow hide" id="addRow"><input id="newT" maxlength="4" placeholder="New pitch, e.g. SW" aria-label="New pitch type abbreviation" autocomplete="off"><button id="newOk">Add</button><button id="newX">Cancel</button></div>
+    <div class="vpick" id="veloRow"></div>
+    <div class="lastrow"><button id="undo">Undo</button><button id="swap">Clear</button><button id="call" aria-label="Strike or ball, tap to change"></button><button class="go" id="log" disabled>Log pitch</button></div>
+  </div>
+</section>
+<section id="vSum" class="hide">
+  <div class="card sumcard"><div class="sname"><h2 id="sTitle"></h2><button class="sm" id="sWho" aria-label="Wrong pitcher? Change">Change</button></div>
+    <p class="note" id="sSub" style="margin:2px 0 10px"></p><div class="stats one" id="sStats"></div></div>
+  <div class="chips" id="sF" style="margin-bottom:10px"></div>
+  <div class="fig"><svg id="sZone" viewBox="0 0 ${W} ${H}" role="img" aria-label="All pitches in this pen"></svg></div>
+  <div class="card" style="margin-top:14px"><div class="scroll"><table id="sTab"></table></div>
+    <p class="note" id="sNote"></p></div>
+  <div class="bar"><button id="copy">Copy CSV</button><button id="sDel">Delete pen</button></div>
+  <p class="note" id="copied"></p>
+</section>
+<div class="sheet hide" id="sheet" role="dialog" aria-modal="true" aria-labelledby="shH">
+  <div class="sheetin"><h2 id="shH">Who is pitching?</h2><p class="note" id="shN" style="margin:0 0 10px"></p>
+  <div class="list" id="shL"></div><button id="shX" style="width:100%">Cancel</button></div>
+</div>`;
+
+/**
+ * deps:
+ *  root            element the module renders into
+ *  show(id)        shell shows one view (vChart / vSum / its own) and sets body mode
+ *  setHeader({titleHtml, metaHtml, onTitle, done})  shell header
+ *  player(id)      -> {id, first_name, last_name, jersey, throws}
+ *  players()       -> active players for the pitcher picker
+ *  pitchTypes()    -> [{code, color}]
+ *  addPitchType(code) -> saves a new team pitch type
+ *  save(session)   persist the pen on the device (and queue upload)
+ *  remove(session) delete the pen
+ *  exit()          back to the shell's home screen
+ */
+export function createBullpen(deps) {
+  deps.root.insertAdjacentHTML('beforeend', TEMPLATE);
+  const $ = id => deps.root.querySelector('#' + id);
+  const pname = p => [p.jersey ? '#' + p.jersey : '', p.first_name, p.last_name].filter(Boolean).join(' ');
+  const colors = () => Object.fromEntries(deps.pitchTypes().map(t => [t.code, t.color]));
+  let COL = colors();
+
+  let cur = null, pitches = [], draft = null, sumSess = null, sumPitches = [], sumF = null;
+  let vBase = null, endArm = null, toastTimer = null, justLogged = false;
+  const newDraft = () => ({ id: null, t: null, a: null, type: null, velo: null, res: null, fresh: null });
+  const tmode = () => cur.target_mode;
+  const view = s => s._view || 'catcher';
+
+  function persist() {
+    cur._pitches = pitches.map(p => pitchToRow(p, cur.id));
+    deps.save(cur);
+  }
+
+  // ---------- drawing
+  function zoneBase(v) {
+    const [zl, zt] = toPx({ x: -ZX, y: ZT }, 'catcher'), [zr, zb] = toPx({ x: ZX, y: ZB }, 'catcher'), w = zr - zl, h = zb - zt;
+    const [sl, stp] = toPx({ x: -ZX - 3, y: ZT + 3 }, 'catcher'), [sr, sb] = toPx({ x: ZX + 3, y: ZB - 3 }, 'catcher');
+    let g = `<rect class="bgz" x="1" y="1" width="${W - 2}" height="${H - 2}" rx="12"/><rect class="sh" x="${sl}" y="${stp}" width="${sr - sl}" height="${sb - stp}"/>`;
+    for (let i = 0; i < 3; i++) for (let j = 0; j < 3; j++) g += `<rect class="zb" x="${zl + i * w / 3}" y="${zt + j * h / 3}" width="${w / 3}" height="${h / 3}"/>`;
+    g += `<rect class="zo" x="${zl}" y="${zt}" width="${w}" height="${h}"/>`;
+    g += v === 'pitcher' ? `<polygon class="pl" points="${zl},432 ${zr},432 ${zr},421 ${X0},409 ${zl},421"/>` : `<polygon class="pl" points="${zl},409 ${zr},409 ${zr},420 ${X0},432 ${zl},420"/>`;
+    const L = v === 'pitcher' ? '1B side' : '3B side', R = v === 'pitcher' ? '3B side' : '1B side';
+    return g + `<text class="lb" x="6" y="434" style="font-size:13px">${L}</text><text class="lb" x="${W - 6}" y="434" text-anchor="end" style="font-size:13px">${R}</text><text class="lb" x="8" y="20">${v === 'pitcher' ? "Pitcher's view" : "Catcher's view"}</text>`;
+  }
+  function zoneTarget(t, v) {
+    const yTop = YMIN + H / S;
+    const [x1, y1] = toPx({ x: Math.max(t.x1, -W / 2 / S), y: Math.min(t.y2, yTop) }, v), [x2, y2] = toPx({ x: Math.min(t.x2, W / 2 / S), y: Math.max(t.y1, YMIN) }, v);
+    return `<rect class="tz" x="${Math.min(x1, x2)}" y="${Math.min(y1, y2)}" width="${Math.abs(x2 - x1)}" height="${Math.abs(y2 - y1)}" rx="4"/>`;
+  }
+  function ringLines(v) {
+    let g = '';
+    for (const x of XE.slice(1, 5)) { const [px] = toPx({ x, y: 30 }, v); g += `<line class="rl" x1="${px}" y1="0" x2="${px}" y2="${H}"/>`; }
+    for (const y of YE.slice(1, 5)) { const [, py] = toPx({ x: 0, y }, v); g += `<line class="rl" x1="0" y1="${py}" x2="${W}" y2="${py}"/>`; }
+    return g;
+  }
+  function mark(p, v, opt = {}) {
+    let g = ''; const [ax, ay] = toPx(p.a, v), r = BALL_R * S, c = COL[p.type] || '#888';
+    if (p.t && !isZone(p.t)) {
+      const [tx, ty] = toPx(p.t, v);
+      if (opt.lines !== false) g += `<line x1="${tx}" y1="${ty}" x2="${ax}" y2="${ay}" stroke="${c}" stroke-width="2.5" stroke-dasharray="5 5" opacity=".75"/>`;
+      if (opt.targets) g += `<circle class="tg" cx="${tx}" cy="${ty}" r="10" opacity=".5"/>`;
+    }
+    g += `<g class="${opt.fresh ? 'new' : ''}"><circle cx="${ax}" cy="${ay}" r="${r}" fill="${c}" opacity="${opt.op ?? .92}" stroke="#fff" stroke-width="${opt.ring || 1.5}"/>`;
+    if (opt.num) g += `<text x="${ax}" y="${ay + 6}" text-anchor="middle" fill="#fff" opacity="${opt.op ? Math.min(1, opt.op + .3) : 1}" style="font:700 17px Barlow,sans-serif">${p.seq}</text>`;
+    return g + '</g>';
+  }
+  function target(t, v) {
+    if (isZone(t)) return zoneTarget(t, v);
+    const [x, y] = toPx(t, v);
+    return `<g><circle class="tg" cx="${x}" cy="${y}" r="19"/><line class="tg" x1="${x - 30}" y1="${y}" x2="${x + 30}" y2="${y}"/><line class="tg" x1="${x}" y1="${y - 30}" x2="${x}" y2="${y + 30}"/></g>`;
+  }
+
+  // miss panel sits in the open space right of the zone when there is room
+  function placeMiss() {
+    const f = $('zone').parentElement, fw = f.clientWidth, fh = f.clientHeight, sc = Math.min(fw / W, fh / H), gut = fw - W * sc, box = $('miss');
+    if (gut >= 78) { box.style.setProperty('--mw', Math.min(gut - 6, 120) + 'px'); box.style.top = ((fh - H * sc) / 2 + 6) + 'px'; }
+    else { box.style.setProperty('--mw', '86px'); box.style.top = ((fh - H * sc) / 2 + 4) + 'px'; }
+  }
+  new ResizeObserver(() => { if (cur) placeMiss(); }).observe($('zone').parentElement);
+
+  function renderMiss() {
+    const box = $('miss'), zone = tmode() === 'zone', armNeg = (deps.player(cur.player_id)?.throws || 'R') === 'R';
+    const l = pitches[pitches.length - 1], old = !draft.a;
+    const p = old ? l : draft;
+    if (!p || !p.a) { box.classList.add('hide'); return; }
+    let h = old ? `<small>#${p.seq} ${esc(p.type)}${p.velo ? ' · ' + p.velo : ''}</small>` : `<small>${zone ? 'Target' : 'Miss'}</small>`;
+    if (cur.intended_enabled && p.t) {
+      const { dx, dy, d, hit } = missOf(p.t, p.a);
+      if (isZone(p.t) && hit) h += '<b>Hit</b>';
+      else {
+        h += `<b>${d.toFixed(1)}"</b>`;
+        if (Math.abs(dy) >= .5) h += `<span>${Math.abs(dy).toFixed(1)}" ${dy > 0 ? 'up' : 'down'}</span>`;
+        if (Math.abs(dx) >= .5) h += `<span>${Math.abs(dx).toFixed(1)}" ${(dx < 0) === armNeg ? 'arm' : 'glove'}</span>`;
+      }
+    } else if (!old) { box.classList.add('hide'); return; }
+    if (old) h += `<span>${p.res === 'S' ? 'Strike' : 'Ball'}</span>`;
+    if (old && justLogged) h += '<button id="missU">Undo</button>';
+    box.innerHTML = h; box.classList.remove('hide');
+    box.classList.toggle('old', old && !justLogged); box.classList.toggle('flash', old && justLogged);
+    if (old && justLogged) $('missU').onclick = undo;
+    placeMiss();
+  }
+
+  // ---------- charting
+  function startChart(s) {
+    cur = s; pitches = (s._pitches || []).map(rowToPitch).sort((a, b) => a.seq - b.seq);
+    draft = newDraft(); vBase = null; COL = colors();
+    $('veloRow').classList.toggle('hide', !s.velo_enabled);
+    drawTypes(); $('addRow').classList.add('hide'); justLogged = false;
+    deps.show('vChart'); renderChart();
+  }
+  function drawTypes() {
+    $('types').innerHTML = deps.pitchTypes().map(t => `<button data-t="${esc(t.code)}" style="border-color:${esc(t.color)}">${esc(t.code)}</button>`).join('') + '<button class="add" data-add="1" aria-label="Add a pitch type">+</button>';
+  }
+  function addType() {
+    const t = $('newT').value.trim().toUpperCase().replace(/[^A-Z0-9-]/g, '').slice(0, 4); if (!t) return;
+    if (!COL[t]) { deps.addPitchType(t); COL = colors(); }
+    draft.type = t; vBase = null; $('newT').value = ''; $('addRow').classList.add('hide'); drawTypes(); renderChart();
+  }
+  $('newOk').onclick = addType; $('newT').onkeydown = e => { if (e.key === 'Enter') addType(); };
+  $('newX').onclick = () => $('addRow').classList.add('hide');
+  const lastVelo = type => { const p = pitches.filter(p => p.type === type && p.velo).pop(); return p ? p.velo : null; };
+  function renderVelo() {
+    if (!cur.velo_enabled) return;
+    const any = pitches.filter(p => p.velo).pop();
+    const b = vBase ?? Math.round(draft.velo ?? lastVelo(draft.type) ?? (draft.type ? (draft.type === 'FB' ? 78 : 68) : any ? any.velo : 75)); vBase = b;
+    const vals = [b - 2, b - 1, b, b + 1, b + 2];
+    $('veloRow').innerHTML = '<button class="nav" data-sh="-5" aria-label="Lower velos">‹</button>' + vals.map(v => `<button data-v="${v}" aria-pressed="${draft.velo === v}">${v}</button>`).join('') + '<button class="nav" data-sh="5" aria-label="Higher velos">›</button>';
+  }
+  function renderChart() {
+    const pl = deps.player(cur.player_id) || {}, k = stats(pitches), v = view(cur);
+    deps.setHeader({
+      titleHtml: `<button id="whoBtn" aria-label="Pitcher: ${esc(pname(pl))}. Tap to change"><span>${esc(pname(pl))}</span><i>▾</i></button>`,
+      onTitle: () => pickPitcher(cur, renderChart),
+      metaHtml: `<b>Bullpen</b><br>${esc(pl.throws || '')}HP · ${k.n} P · ${k.sp}% K`,
+    });
+    const need = cur.intended_enabled && !draft.t ? 't' : !draft.a ? 'a' : !draft.type ? 'type' : '';
+    $('pr').textContent = { t: tmode() === 'zone' ? 'Tap or drag a target' : 'Tap the target', a: 'Tap where it landed', type: 'Pick the pitch type' }[need] || 'Log it, or drag to adjust';
+    const last = pitches.slice(-6);
+    let g = zoneBase(v) + (cur.intended_enabled && tmode() === 'zone' ? ringLines(v) : '');
+    last.forEach((p, i) => g += mark(p, v, { lines: false, num: true, op: i === last.length - 1 ? .55 : .22, ring: i === last.length - 1 ? 3 : 1 }));
+    if (draft.t) g += target(draft.t, v);
+    if (draft.a) g += mark({ ...draft, seq: draftSeq() }, v, { num: true, fresh: draft.fresh === 'a' });
+    $('zone').innerHTML = g; renderMiss();
+    for (const b of $('types').children) { const on = b.dataset.t === draft.type; b.setAttribute('aria-pressed', on); b.style.background = on ? COL[b.dataset.t] : ''; }
+    const auto = draft.a ? (inZone(draft.a) ? 'S' : 'B') : null, res = draft.res || auto;
+    const call = $('call'); call.className = res === 'S' ? 's' : res === 'B' ? 'b' : ''; call.disabled = !res;
+    call.innerHTML = res ? `${res === 'S' ? 'Strike' : 'Ball'}<small>${draft.res ? 'tap to flip' : 'auto'}</small>` : 'S / B';
+    renderVelo();
+    $('log').textContent = draft.type ? `Log ${draft.type}${draft.velo ? ' · ' + draft.velo : ''}` : 'Log pitch';
+    $('log').disabled = !!need; $('undo').disabled = !pitches.length;
+    const canReuse = cur.intended_enabled && !draft.t && !draft.a && pitches.some(p => p.t), sw = $('swap');
+    sw.textContent = canReuse ? 'Reuse target' : 'Clear'; sw.classList.toggle('reuse', canReuse); sw.disabled = !canReuse && !draft.t && !draft.a;
+  }
+  const draftSeq = () => (pitches.length ? pitches[pitches.length - 1].seq : 0) + 1;
+
+  // a tap places a mark only on release, and only if the finger barely moved
+  const zpt = e => { const z = $('zone'), pt = z.createSVGPoint(); pt.x = e.clientX; pt.y = e.clientY; return pt.matrixTransform(z.getScreenCTM().inverse()); };
+  let pend = null, drag = null, zStart = null;
+  const clampQ = q => ({ x: Math.max(0, Math.min(W, q.x)), y: Math.max(0, Math.min(H, q.y)) });
+  const zone = $('zone');
+  zone.addEventListener('pointerdown', e => {
+    if (!cur || !e.isPrimary) return; const q = zpt(e), cq = clampQ(q);
+    const near = k => { if (!draft[k] || isZone(draft[k])) return 99; const [x, y] = toPx(draft[k], view(cur)); return Math.hypot(x - q.x, y - q.y); };
+    const dt = near('t'), da = near('a');
+    pend = { x: e.clientX, y: e.clientY, q, cell: cellOf(fromPx(cq.x, cq.y, view(cur))), grab: Math.min(dt, da) < 36 ? (dt <= da ? 't' : 'a') : null };
+    zone.setPointerCapture(e.pointerId);
+  });
+  zone.addEventListener('pointermove', e => {
+    if (drag === 'zone') { const q = clampQ(zpt(e)); draft.t = areaFromCells(zStart, cellOf(fromPx(q.x, q.y, view(cur)))); renderChart(); return; }
+    if (drag) { const q = clampQ(zpt(e)); draft[drag] = fromPx(q.x, q.y, view(cur)); draft.res = null; renderChart(); return; }
+    if (!pend) return;
+    if (Math.hypot(e.clientX - pend.x, e.clientY - pend.y) > 10) {
+      if (pend.grab) { drag = pend.grab; draft.fresh = null; }
+      else if (cur.intended_enabled && tmode() === 'zone') { drag = 'zone'; zStart = pend.cell; draft.t = areaFromCells(zStart, zStart); draft.fresh = null; hideToast(); renderChart(); }
+      pend = null;
+    }
+  });
+  zone.addEventListener('pointerup', () => {
+    if (drag) { drag = null; return; }
+    if (!pend) return; const p0 = pend, q = clampQ(p0.q), p = fromPx(q.x, q.y, view(cur)); pend = null;
+    if (cur.intended_enabled && !draft.t) { draft.t = tmode() === 'zone' ? areaFromCells(p0.cell, p0.cell) : p; draft.fresh = 't'; }
+    else { draft.a = p; draft.fresh = 'a'; }
+    draft.res = null; hideToast(); renderChart();
+  });
+  zone.addEventListener('pointercancel', () => { drag = null; pend = null; });
+  $('types').onclick = e => {
+    if (e.target.dataset.add) { $('addRow').classList.remove('hide'); $('newT').focus(); return; }
+    const t = e.target.dataset.t; if (!t) return;
+    if (t !== draft.type) { const had = draft.type; draft.type = t; if (had) draft.velo = null; if (draft.velo == null) vBase = null; }
+    renderChart();
+  };
+  $('veloRow').onclick = e => {
+    const d = e.target.dataset;
+    if (d.sh) { vBase += +d.sh; renderChart(); return; }
+    if (d.v) { const v = +d.v; draft.velo = draft.velo === v ? null : v; renderChart(); }
+  };
+  $('call').onclick = () => {
+    if (!draft.a) return; const auto = inZone(draft.a) ? 'S' : 'B', now = draft.res || auto, nx = now === 'S' ? 'B' : 'S';
+    draft.res = nx === auto ? null : nx; renderChart();
+  };
+  $('swap').onclick = () => {
+    if ($('swap').classList.contains('reuse')) { const l = pitches.filter(p => p.t).pop(); if (l) { draft.t = { ...l.t }; draft.fresh = null; } }
+    else { draft.t = null; draft.a = null; draft.res = null; }
+    renderChart();
+  };
+  function hideToast() { clearTimeout(toastTimer); if (justLogged) { justLogged = false; if (cur) renderMiss(); } }
+  $('log').onclick = () => {
+    const auto = inZone(draft.a) ? 'S' : 'B';
+    const p = {
+      id: draft.id || crypto.randomUUID(), seq: draftSeq(), type: draft.type,
+      t: cur.intended_enabled ? draft.t : null, a: draft.a, velo: cur.velo_enabled ? draft.velo : null,
+      res: draft.res || auto, over: !!draft.res && draft.res !== auto,
+    };
+    // a re-logged (undone) pitch keeps its id, so it is no longer waiting to be deleted
+    cur._deleted = (cur._deleted || []).filter(id => id !== p.id);
+    pitches.push(p); persist(); draft = newDraft(); vBase = null; renderChart();
+    clearTimeout(toastTimer); justLogged = true; renderMiss(); toastTimer = setTimeout(hideToast, 3000);
+  };
+  // undo brings the last pitch back to fix, keeping its id
+  function undo() {
+    const p = pitches.pop(); if (!p) return;
+    cur._deleted = [...new Set([...(cur._deleted || []), p.id])];
+    persist(); hideToast();
+    draft = { id: p.id, t: p.t, a: p.a, type: p.type, velo: p.velo, res: p.over ? p.res : null, fresh: null }; vBase = null; renderChart();
+  }
+  $('undo').onclick = undo;
+  $('end').onclick = () => {
+    if (!endArm) { $('end').textContent = 'Tap to end'; $('end').classList.add('warn'); endArm = setTimeout(() => { endArm = null; $('end').textContent = 'End pen'; $('end').classList.remove('warn'); }, 3000); return; }
+    clearTimeout(endArm); endArm = null; $('end').textContent = 'End pen'; $('end').classList.remove('warn');
+    hideToast(); const s = cur; cur = null;
+    if (!pitches.length && !(s._pitches || []).length) { deps.remove(s); deps.exit(); return; }   // nothing charted: discard
+    s._done = true; cur = s; persist(); cur = null; openSummary(s);
+  };
+
+  // ---------- wrong pitcher: move the whole pen to the right one
+  function pickPitcher(sess, after) {
+    const n = (sess._pitches || []).length;
+    $('shN').textContent = n ? (n === 1 ? 'The 1 pitch' : `All ${n} pitches`) + ' in this pen will move to the pitcher you pick.' : '';
+    $('shL').innerHTML = deps.players().map(p => `<button data-p="${esc(p.id)}" class="${p.id === sess.player_id ? 'on' : ''}"><span>${esc(pname(p))}</span><span>${esc(p.throws || '')}HP${p.id === sess.player_id ? ' · current' : ''}</span></button>`).join('');
+    $('sheet').classList.remove('hide');
+    $('shL').onclick = e => { const b = e.target.closest('button'); if (!b) return; sess.player_id = b.dataset.p; deps.save(sess); $('sheet').classList.add('hide'); after(); };
+  }
+  $('shX').onclick = () => $('sheet').classList.add('hide');
+  $('sheet').onclick = e => { if (e.target.id === 'sheet') $('sheet').classList.add('hide'); };
+  $('sWho').onclick = () => pickPitcher(sumSess, renderSum);
+
+  // ---------- summary
+  function openSummary(s) {
+    sumSess = s; sumF = null; COL = colors();
+    sumPitches = (s._pitches || []).map(rowToPitch).sort((a, b) => a.seq - b.seq);
+    const types = [...new Set(sumPitches.map(p => p.type))];
+    $('sF').innerHTML = ['All', ...types].map(t => `<button data-f="${esc(t)}" style="border-color:${COL[t] || '#888'}">${esc(t)}</button>`).join('');
+    $('sF').style.gridTemplateColumns = `repeat(${types.length + 1},minmax(0,1fr))`;
+    $('sDel').textContent = 'Delete pen'; delArm = null;
+    deps.show('vSum'); renderSum();
+  }
+  function renderSum() {
+    const s = sumSess, pl = deps.player(s.player_id) || {}, k = stats(sumPitches), zoneMode = s.target_mode === 'zone';
+    deps.setHeader({ titleHtml: 'Pen summary', metaHtml: '<button class="hbtn" id="hDone">Done</button>', done: deps.exit });
+    $('sTitle').textContent = pname(pl);
+    $('sSub').textContent = [new Date(s.session_date + 'T12:00').toLocaleDateString(), pl.throws ? pl.throws + 'HP' : '', s.pen_type !== 'Bullpen' ? s.pen_type : '',
+      s.velo_enabled ? s.velo_source : '', s.intended_enabled ? (zoneMode ? 'Zone targets' : 'Spot targets') : ''].filter(Boolean).join(' · ');
+    const cells = [[k.n, 'Pitches'], [k.sp + '%', 'Strike %']];
+    if (s.velo_enabled && k.top) cells.push([k.top, 'Top velo']);
+    if (s.intended_enabled && k.miss) cells.push([k.miss + '"', 'Avg miss'], [k.on, zoneMode ? 'Hit %' : 'On spot']);
+    $('sNote').textContent = !s.intended_enabled ? '' : zoneMode ? 'Hit = pitch landed in the target zone. Miss = inches outside the target zone (0 for a hit).' : 'Miss = inches from target to where the pitch ended up. On spot = within 6 in.';
+    $('sStats').innerHTML = cells.map(([b, l]) => `<div><b>${esc(b)}</b>${l}</div>`).join('');
+    for (const b of $('sF').children) { const on = (b.dataset.f === 'All' && !sumF) || b.dataset.f === sumF; b.setAttribute('aria-pressed', on); b.style.background = on ? (COL[b.dataset.f] || 'var(--ink)') : ''; b.style.color = on ? (COL[b.dataset.f] ? '#fff' : 'var(--bg)') : ''; }
+    const ps = sumPitches.filter(p => !sumF || p.type === sumF);
+    $('sZone').innerHTML = zoneBase(view(s)) + ps.map(p => mark(p, view(s), { targets: true, num: true })).join('');
+    const types = [...new Set(sumPitches.map(p => p.type))];
+    const head = ['Type', 'P', 'K%'].concat(s.velo_enabled ? ['Avg', 'Top'] : [], s.intended_enabled ? ['Miss', zoneMode ? 'Hit' : 'On spot'] : []);
+    const row = (n, ps) => { const q = stats(ps); return [n, q.n, q.sp + '%'].concat(s.velo_enabled ? [q.av, q.top] : [], s.intended_enabled ? [q.miss && q.miss + '"', q.on] : []); };
+    const rows = types.map(t => row(`<span class="dot" style="background:${COL[t] || '#888'}"></span>${esc(t)}`, sumPitches.filter(p => p.type === t)));
+    rows.push(row('<b>Total</b>', sumPitches));
+    $('sTab').innerHTML = `<tr>${head.map(h => `<th>${h}</th>`).join('')}</tr>` + rows.map(r => `<tr>${r.map((c, i) => `<td>${i ? esc(c) : c}</td>`).join('')}</tr>`).join('');
+    $('copied').textContent = '';
+  }
+  $('sF').onclick = e => { const f = e.target.dataset.f; if (!f) return; sumF = f === 'All' ? null : f; renderSum(); };
+  $('copy').onclick = async () => {
+    const s = sumSess, pl = deps.player(s.player_id) || {};
+    const rows = (s._pitches || []).slice().sort((a, b) => a.seq - b.seq);
+    const q = v => { v = String(v ?? ''); return /[",\n]/.test(v) ? '"' + v.replace(/"/g, '""') + '"' : v; };
+    const cols = ['seq', 'pitch_type', 'intended_x', 'intended_y', 'intended_x_min', 'intended_x_max', 'intended_y_min', 'intended_y_max', 'actual_x', 'actual_y', 'velo', 'result', 'result_overridden'];
+    const csv = ['date,pitcher,jersey,throws,pen_type,velo_source,' + cols.join(',')]
+      .concat(rows.map(r => [s.session_date, [pl.first_name, pl.last_name].filter(Boolean).join(' '), pl.jersey, pl.throws, s.pen_type, s.velo_enabled ? s.velo_source : '', ...cols.map(c => r[c])].map(q).join(','))).join('\n');
+    try { await navigator.clipboard.writeText(csv); $('copied').textContent = 'Copied. Paste into a sheet. Locations are zone coordinates (0–1 = inside the zone).'; }
+    catch (e) { $('copied').textContent = 'Copy was blocked on this device.'; }
+  };
+  let delArm = null;
+  $('sDel').onclick = () => {
+    if (!delArm) { $('sDel').textContent = 'Tap again to delete'; delArm = setTimeout(() => { delArm = null; $('sDel').textContent = 'Delete pen'; }, 3000); return; }
+    clearTimeout(delArm); delArm = null; deps.remove(sumSess); deps.exit();
+  };
+
+  return { startChart, openSummary, isCharting: () => !!cur };
+}

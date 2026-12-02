@@ -1,0 +1,145 @@
+// Test double for supabase-js (only the calls the Bullpen app uses).
+// "Server" data lives in localStorage key mockdb so it is shared by every page in a browser
+// context, and rules mirror the real database: team membership, owner-only settings/invites,
+// player-on-team check, pitch team_id from its session, unique (session_id, seq).
+(function () {
+  const DBKEY = 'mockdb';
+  const load = () => JSON.parse(localStorage.getItem(DBKEY) || 'null') || { users: [], teams: [], team_members: [], team_invites: [], players: [], bullpen_sessions: [], bullpen_pitches: [] };
+  const store = db => localStorage.setItem(DBKEY, JSON.stringify(db));
+  const log = (window.__mockLog = window.__mockLog || []);
+  const uuid = () => crypto.randomUUID();
+  const offline = () => navigator.onLine === false;
+  const netErr = { message: 'TypeError: Failed to fetch' };
+
+  function createClient(url, key, opts) {
+    const SKEY = (opts && opts.auth && opts.auth.storageKey) || 'sb-auth';
+    const listeners = [];
+    const getSess = () => JSON.parse(localStorage.getItem(SKEY) || 'null');
+    const uid = () => getSess()?.user?.id;
+    const isMember = (db, t) => db.team_members.some(m => m.team_id === t && m.user_id === uid());
+    const isOwner = (db, t) => db.team_members.some(m => m.team_id === t && m.user_id === uid() && m.role === 'owner');
+    const canSee = (db, table, r) => {
+      switch (table) {
+        case 'teams': return isMember(db, r.id);
+        case 'team_members': return isMember(db, r.team_id);
+        case 'team_invites': return isOwner(db, r.team_id);
+        default: return isMember(db, r.team_id);
+      }
+    };
+    const canWrite = (db, table, r, op) => {
+      switch (table) {
+        case 'teams': return op === 'insert' ? r.created_by === uid() : isOwner(db, r.id);
+        case 'team_invites': return isOwner(db, r.team_id);
+        default: return isMember(db, r.team_id);
+      }
+    };
+    function beforeWrite(db, table, r) {
+      if (table === 'teams') { r.created_by = r.created_by || uid(); r.settings = r.settings || { pitch_types: [{ code: 'FB', color: '#d1495b' }, { code: 'SL', color: '#2a7fdb' }, { code: 'CB', color: '#7d55d9' }, { code: 'CH', color: '#e0731b' }, { code: 'CT', color: '#c98f00' }, { code: 'SP', color: '#0e93a0' }], target_mode: 'zone', velo_source: 'Radar gun', chart_view: 'catcher', velo_enabled: true, intended_enabled: true }; }
+      if (table === 'bullpen_sessions') {
+        r.charted_by = r.charted_by || uid(); r.created_at = r.created_at || new Date().toISOString();
+        if (!db.players.some(p => p.id === r.player_id && p.team_id === r.team_id)) throw { message: 'Player is not on this team' };
+      }
+      if (table === 'bullpen_pitches') {
+        const s = db.bullpen_sessions.find(s => s.id === r.session_id); if (!s) throw { message: 'Unknown bullpen session' };
+        r.team_id = s.team_id; r.created_at = r.created_at || new Date().toISOString();
+        if (db.bullpen_pitches.some(p => p.id !== r.id && p.session_id === r.session_id && p.seq === r.seq)) throw { message: 'duplicate key value violates unique constraint "bullpen_pitches_session_id_seq_key"' };
+        const z = r.intended_x_min != null, sp = r.intended_x != null; if (z && sp) throw { message: 'check constraint bullpen_pitches_one_target' };
+      }
+    }
+    function afterInsert(db, table, r) { if (table === 'teams') db.team_members.push({ team_id: r.id, user_id: r.created_by, role: 'owner' }); }
+
+    function from(table) {
+      const q = { table, op: 'select', filters: [], cols: '*', order: null, range: null, single: false, rows: null, vals: null };
+      const b = {
+        select(cols) { if (q.op === 'select') q.cols = cols || '*'; return b; },
+        insert(rows) { q.op = 'insert'; q.rows = [].concat(rows); return b; },
+        upsert(rows) { q.op = 'upsert'; q.rows = [].concat(rows); return b; },
+        update(vals) { q.op = 'update'; q.vals = vals; return b; },
+        delete() { q.op = 'delete'; return b; },
+        eq(c, v) { q.filters.push(r => r[c] === v); return b; },
+        in(c, a) { q.filters.push(r => a.includes(r[c])); return b; },
+        gte(c, v) { q.filters.push(r => r[c] >= v); return b; },
+        is(c, v) { q.filters.push(r => (r[c] ?? null) === v); return b; },
+        order(c, o) { q.order = [c, !(o && o.ascending === false)]; return b; },
+        range(a, z) { q.range = [a, z]; return b; },
+        maybeSingle() { q.single = true; return b; },
+        then(res, rej) { return Promise.resolve().then(run).then(res, rej); },
+      };
+      function run() {
+        log.push({ table, op: q.op });
+        if (offline()) return { data: null, error: netErr };
+        if (!uid()) return { data: null, error: { message: 'JWT missing' } };
+        const db = load();
+        try {
+          const T = db[table];
+          if (q.op === 'select') {
+            let out = T.filter(r => canSee(db, table, r)).filter(r => q.filters.every(f => f(r)));
+            if (q.order) { const [c, asc] = q.order; out.sort((a, b) => (a[c] > b[c] ? 1 : a[c] < b[c] ? -1 : 0) * (asc ? 1 : -1)); }
+            if (q.range) out = out.slice(q.range[0], q.range[1] + 1);
+            out = JSON.parse(JSON.stringify(out));
+            if (table === 'team_members' && /teams\(/.test(q.cols)) out = out.map(m => ({ role: m.role, team_id: m.team_id, teams: db.teams.find(t => t.id === m.team_id) }));
+            return { data: q.single ? (out[0] || null) : out, error: null };
+          }
+          if (q.op === 'insert' || q.op === 'upsert') {
+            for (const r0 of q.rows) {
+              const r = { ...r0 }; r.id = r.id || uuid();
+              const i = T.findIndex(x => x.id === r.id);
+              if (i >= 0 && q.op === 'insert') throw { message: 'duplicate key' };
+              const merged = i >= 0 ? { ...T[i], ...r } : r;
+              if (table === 'teams' && i < 0) merged.created_by = merged.created_by || uid();
+              beforeWrite(db, table, merged);   // BEFORE triggers run first, then the policy check (as in Postgres)
+              if (!canWrite(db, table, merged, i >= 0 ? 'update' : 'insert')) throw { message: 'new row violates row-level security policy for table "' + table + '"' };
+              if (i >= 0) T[i] = merged; else { T.push(merged); afterInsert(db, table, merged); }
+            }
+            store(db); return { data: null, error: null };
+          }
+          if (q.op === 'update') {
+            for (const r of T.filter(r => canSee(db, table, r) && q.filters.every(f => f(r)))) if (canWrite(db, table, r, 'update')) Object.assign(r, q.vals);
+            store(db); return { data: null, error: null };
+          }
+          if (q.op === 'delete') {
+            db[table] = T.filter(r => !(canSee(db, table, r) && canWrite(db, table, r, 'delete') && q.filters.every(f => f(r))));
+            store(db); return { data: null, error: null };
+          }
+        } catch (e) { return { data: null, error: { message: e.message || String(e) } }; }
+      }
+      return b;
+    }
+
+    const auth = {
+      async getSession() { return { data: { session: getSess() }, error: null }; },
+      async signUp({ email, password }) {
+        if (offline()) return { data: {}, error: netErr };
+        const db = load(); if (db.users.some(u => u.email === email)) return { data: {}, error: { message: 'User already registered' } };
+        const user = { id: uuid(), email, password }; db.users.push(user); store(db);
+        const session = { access_token: 't', user: { id: user.id, email } }; localStorage.setItem(SKEY, JSON.stringify(session));
+        listeners.forEach(f => f('SIGNED_IN', session)); return { data: { session, user: session.user }, error: null };
+      },
+      async signInWithPassword({ email, password }) {
+        if (offline()) return { data: {}, error: netErr };
+        const u = load().users.find(u => u.email === email && u.password === password);
+        if (!u) return { data: {}, error: { message: 'Invalid login credentials' } };
+        const session = { access_token: 't', user: { id: u.id, email } }; localStorage.setItem(SKEY, JSON.stringify(session));
+        listeners.forEach(f => f('SIGNED_IN', session)); return { data: { session }, error: null };
+      },
+      async signOut() { localStorage.removeItem(SKEY); listeners.forEach(f => f('SIGNED_OUT', null)); return { error: null }; },
+      onAuthStateChange(f) { listeners.push(f); return { data: { subscription: { unsubscribe() {} } } }; },
+      async resetPasswordForEmail() { return { error: null }; },
+      async updateUser() { return { error: null }; },
+    };
+
+    async function rpc(name, args) {
+      if (offline()) return { data: null, error: netErr };
+      const db = load(), me = getSess()?.user;
+      if (name === 'accept_team_invite') {
+        const inv = db.team_invites.find(i => i.token === args.invite_token && !i.accepted_at && i.email.toLowerCase() === (me?.email || '').toLowerCase());
+        if (!inv) return { data: null, error: { message: 'Invite not found or already used' } };
+        if (!db.team_members.some(m => m.team_id === inv.team_id && m.user_id === me.id)) db.team_members.push({ team_id: inv.team_id, user_id: me.id, role: inv.role });
+        inv.accepted_at = new Date().toISOString(); store(db); return { data: inv.team_id, error: null };
+      }
+      return { data: null, error: { message: 'unknown rpc' } };
+    }
+    return { from, auth, rpc };
+  }
+  window.supabase = { createClient };
+})();
