@@ -72,6 +72,36 @@ with sync_playwright() as pw:
     db = mockdb(page)
     check(len(db['players']) == 2, f"2 pitchers uploaded to the database (got {len(db['players'])})")
     page.screenshot(path=f'{SHOTS}/02-roster.png')
+
+    # --- bulk import: paste from a spreadsheet, then a multi-season CSV file
+    page.click('#toImport'); page.wait_for_selector('#vImport:not(.hide)')
+    page.fill('#imText', 'First\tLast\t#\tThrows\tGrad\nJake\tMiller\t21\tR\t2027\nTy\tNoel\t5\tL\t2027\nMax\tReyes\t30\t\t2029')
+    page.wait_for_selector('#imPrev:not(.hide)')
+    check(page.inner_text('#imCount') == '2 to add · 1 already on your roster', f"paste preview counts new and existing ({page.inner_text('#imCount')!r})")
+    check(page.locator('#imRows .hand.check').count() == 1, 'missing throwing hand is flagged to check')
+    page.click('#imRows .hand.check')
+    check(page.locator('#imRows .hand.check').count() == 0 and 'L' in page.inner_text('#imRows tr:nth-child(3)'), 'tapping R/L switches the hand')
+    page.screenshot(path=f'{SHOTS}/02b-import-preview.png', full_page=True)
+    page.click('#imGo'); page.wait_for_selector('#vRoster:not(.hide)')
+    check('Added 2 players' in page.inner_text('#rosterMsg'), 'import returns to roster with a confirmation')
+    page.wait_for_timeout(1500)
+    db = mockdb(page); mx = [x for x in db['players'] if x['first_name'] == 'Max']
+    check(len(db['players']) == 4 and mx and mx[0]['throws'] == 'L' and mx[0]['grad_year'] == 2029 and mx[0]['jersey'] == '30', f"imported players uploaded ({len(db['players'])} in database)")
+    csv = ('Year,Team,#,Player,Class of,Grade,Ht (in),Wt,B/T,Pos,Name on roster\n'
+           '2025,JV,4,Tom Ash,2027,10,,,R/R,OF/RHP,Tom Ash\n2026,Varsity,4,Tom Ash,2027,11,,,R/R,OF/RHP,Tom Ash\n'
+           '2026,Varsity,9,Ray Cole,2028,10,,,L/L,LHP/1B,Ray Cole\n2026,Varsity,12,Ben Dale,2026,12,,,R/R,SS,Ben Dale\n'
+           '2025,Varsity,7,Old Timer,2025,12,,,R/R,RHP,Old Timer\n')
+    page.click('#toImport'); page.wait_for_selector('#vImport:not(.hide)')
+    page.set_input_files('#imFile', files=[{'name': 'roster.csv', 'mimeType': 'text/csv', 'buffer': csv.encode()}])
+    page.wait_for_selector('#imPrev:not(.hide)')
+    check(page.input_value('#imYear') == '2026' and page.is_visible('#imPitchRow'), 'multi-season file picks the newest season and offers Pitchers only')
+    names = page.inner_text('#imRows')
+    check('Tom Ash' in names and 'Ray Cole' in names and 'Ben Dale' not in names and 'Old Timer' not in names, 'only 2026 pitchers listed')
+    page.uncheck('#imPitch')
+    check('Ben Dale' in page.inner_text('#imRows'), 'Pitchers only off shows position players too')
+    page.check('#imPitch'); page.click('#imGo'); page.wait_for_selector('#vRoster:not(.hide)'); page.wait_for_timeout(1500)
+    db = mockdb(page)
+    check(len(db['players']) == 6 and any(x['first_name'] == 'Ray' and x['throws'] == 'L' for x in db['players']), f"CSV import adds 2 more ({len(db['players'])} total)")
     page.click('#vRoster [data-home]')
 
     # --- chart a zone-target pen
@@ -139,8 +169,8 @@ with sync_playwright() as pw:
     check('3 P' in page.inner_text('#hmeta'), f"pen in progress kept its 3 pitches after offline reload ({page.inner_text('#hmeta')!r})")
     page.click('#end'); page.click('#end'); page.wait_for_selector('#vSum:not(.hide)')
     # wrong pitcher fix on the summary
-    page.click('#sWho'); page.click('#shL button:nth-child(1)')
-    who = page.inner_text('#sTitle'); check(who == '#8 Sam Lee' or who == '#21 Jake Miller', f'pitcher change applied ({who})')
+    page.click('#sWho'); page.click('#shL button:has-text("Sam Lee")')
+    who = page.inner_text('#sTitle'); check(who == '#8 Sam Lee', f'pitcher change applied ({who})')
     page.click('#hDone'); page.wait_for_timeout(300)
     check('pen' in page.inner_text('#syncText') and 'Offline' in page.inner_text('#syncText'), f"offline status counts the waiting pen ({page.inner_text('#syncText')})")
     check(len(mockdb(page)['bullpen_sessions']) == 1, 'nothing uploaded while offline')

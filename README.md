@@ -62,6 +62,9 @@ Supabase's built-in email only delivers to people on your own Supabase team, a c
 
 The database enforces these rules, not just the screens.
 
+### Adding a whole roster at once
+Roster › **Import players**. Copy the rows from a spreadsheet (with the header row) and paste them in, or choose a CSV file. It reads First/Last or one Name column, #, Throws (or B/T like "R/R"), Grad year (or Class of) and Pos; if there's no Throws column it uses RHP/LHP in the position. For a multi-season file it picks the newest season, and "Pitchers only" keeps players listed as P/RHP/LHP. You see a preview first; players already on the roster (same name) are skipped. Excel files: save as CSV or just copy and paste.
+
 ### Sharing pens with players
 Roster → tap a pitcher → **Share with player → Create his link** → Copy and text it to him. The link (`/player.html?p=…`) shows **only his pens**, read-only, with no login, and updates as new pens are charted. Anyone who has the link can see that pitcher's pens; **Turn off link** stops it right away, and you can make a new one.
 
@@ -82,6 +85,7 @@ Rules for new tables: prefix with the tool name, `team_id` on every row, RLS on,
 ## Tests
 ```
 node tests/bullpen/geometry.test.mjs                    # zone math matches the database
+node tests/bullpen/importer.test.mjs                    # roster import reads spreadsheets/CSVs
 pip install playwright && playwright install chromium
 python3 tests/bullpen/run_tests.py                       # 76 browser checks: phone + iPad, offline, invites, charter, pitcher page, player links
 ```

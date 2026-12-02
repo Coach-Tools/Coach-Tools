@@ -19,6 +19,6 @@ Requirements live in the claude.ai project "Parkview Team Hub": `claude/bullpen-
 - No green in the app's chrome/branding (rival school's color). Exception: selected target zones are light green.
 
 ## Before pushing
-- `node tests/bullpen/geometry.test.mjs` and `python3 tests/bullpen/run_tests.py` must pass.
+- `node tests/bullpen/geometry.test.mjs`, `node tests/bullpen/importer.test.mjs` and `python3 tests/bullpen/run_tests.py` must pass.
 - If you add files the app needs offline, add them to `SHELL` in `sw.js` and bump `VERSION`.
 - Never commit secrets: only the public anon key belongs in `config.js`. No real names or emails in tests or docs.

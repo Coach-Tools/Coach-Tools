@@ -118,3 +118,24 @@ header .row{max-width:900px}main{max-width:900px}
 @media(min-width:760px){body.charting main{max-width:820px}.miss b{font-size:36px}.miss span{font-size:15px}}
 #anRange{flex-wrap:nowrap}#anRange button{padding:6px 4px;font-size:15px;white-space:nowrap}
 #anPens button span:last-child{text-align:right}
+
+/* bulk roster import */
+.bulk{display:flex;flex-wrap:wrap;align-items:center;gap:4px 10px;margin-top:14px;padding-top:12px;border-top:1px solid var(--line)}
+.bulk span{color:var(--mute);font-size:14px;flex:1 1 180px}.bulk button{flex:1 1 100%}
+textarea{font:15px/1.4 ui-monospace,Menlo,monospace;white-space:pre;overflow-x:auto;width:100%;padding:8px 10px;border:1px solid var(--line);border-radius:8px;background:var(--zone);color:var(--ink);resize:vertical;box-sizing:border-box}
+textarea:focus-visible{outline:3px solid var(--clay);outline-offset:2px}
+.imfile{display:flex;flex-wrap:wrap;align-items:center;gap:8px 14px;margin-top:10px}
+.imfile input[type=file]{position:absolute;width:1px;height:1px;opacity:0}
+.filebtn{display:inline-flex;align-items:center;min-height:44px;margin:0;padding:8px 14px;border:1px solid var(--line);border-radius:10px;background:var(--card);cursor:pointer}
+.filebtn:has(+input:focus-visible){outline:3px solid var(--clay);outline-offset:2px}
+.imfile a{font-size:14px;color:var(--grass);margin-left:auto}
+.imtab-wrap{overflow-x:auto}
+.imtab{width:100%;border-collapse:collapse;font-size:15px}
+.imtab th{text-align:left;font-size:13px;color:var(--mute);font-weight:600;padding:4px 6px;border-bottom:1px solid var(--line)}
+.imtab td{text-align:left;padding:4px 6px;border-bottom:1px solid var(--line);vertical-align:middle}
+.imtab td:first-child{width:36px}.imtab input[type=checkbox]{width:24px;height:24px;min-height:24px;accent-color:var(--grass)}
+.imtab .hand{min-height:36px;min-width:44px;padding:2px 10px}
+.imtab .hand.check{border:2px dashed var(--clay)}
+.imtab .st{display:block;font-size:13px;line-height:1.2;color:var(--mute)}.imtab .st.bad{color:var(--clay);font-weight:600}
+.imtab tr.off td:not(:first-child){opacity:.5}
+.okmsg{margin:0 0 8px;padding:8px 10px;border-radius:8px;background:color-mix(in srgb,var(--grass) 14%,var(--card));font-weight:600;font-size:15px}

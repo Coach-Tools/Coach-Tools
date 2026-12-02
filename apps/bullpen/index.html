@@ -87,8 +87,31 @@
         <button class="linkbtn hide" type="button" id="pCancel">Cancel edit</button>
       </form>
       <p class="err" id="pErr" role="alert"></p>
+      <div class="bulk"><b>Adding a whole roster?</b><span>Paste it from a spreadsheet or upload a file.</span><button type="button" id="toImport">Import players</button></div>
     </div>
     <div class="card"><h2>Roster</h2><p class="note" style="margin-top:0">Tap a pitcher to see all his pens and totals.</p><div class="plist" id="plist"></div></div>
+  </div>
+</section>
+
+<section id="vImport" class="hide">
+  <div class="nav2"><button id="imBack">‹ Roster</button></div>
+  <div class="card">
+    <h2>Import players</h2>
+    <p class="note" style="margin-top:0">Copy the rows from your spreadsheet (include the header row) and paste them below, or choose a CSV file. Columns it understands: First, Last (or one Name column), #, Throws (or B/T), Grad year (or Class of), and Pos. Nothing is added until you press the button at the bottom.</p>
+    <label for="imText">Paste here</label>
+    <textarea id="imText" rows="6" wrap="off" placeholder="First&#9;Last&#9;#&#9;Throws&#9;Grad&#10;Jake&#9;Miller&#9;21&#9;R&#9;2027" spellcheck="false"></textarea>
+    <div class="imfile"><label class="filebtn" for="imFile">Choose a CSV file</label><input type="file" id="imFile" accept=".csv,.tsv,.txt,text/csv,text/plain"><span id="imFileName" class="note"></span><a id="imTemplate" download="roster-template.csv">Download a blank template</a></div>
+    <div id="imOpts" class="hide">
+      <div class="row2"><div id="imYearBox"><label for="imYear">Season</label><select id="imYear"></select></div><div id="imLevelBox"><label for="imLevel">Team</label><select id="imLevel"></select></div></div>
+      <label class="tog" id="imPitchRow"><span>Pitchers only<small>Keeps players whose position includes P, RHP or LHP</small></span><input type="checkbox" id="imPitch" checked></label>
+    </div>
+  </div>
+  <div class="card hide" id="imPrev">
+    <h2 id="imCount"></h2>
+    <p class="note" style="margin-top:0">Uncheck anyone you don't want. Fix a throwing hand with its R/L button.</p>
+    <div class="imtab-wrap"><table class="imtab"><thead><tr><th></th><th>Name</th><th>#</th><th>Throws</th><th>Grad</th></tr></thead><tbody id="imRows"></tbody></table></div>
+    <div class="bar" style="margin-top:12px"><button class="go" id="imGo" type="button">Add players</button></div>
+    <p class="err" id="imErr" role="alert"></p>
   </div>
 </section>
 

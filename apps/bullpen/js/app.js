@@ -4,6 +4,7 @@ import { sb, isOnline, myTeams, createTeam, acceptInvite, createInvite, openInvi
 import { kv, sessions as sessStore, askPersist, persistent } from './store.js';
 import { createBullpen } from '../modules/bullpen/charting.js';
 import { stats, rowToPitch } from '../modules/bullpen/geometry.js';
+import { buildImport } from './importer.js';
 
 const $ = id => document.getElementById(id);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -16,7 +17,7 @@ const st = { user: null, team: null, role: null, players: [], sessions: new Map(
 let module = null, histLimit = 25;
 
 // ---------------- views + header
-const VIEWS = ['vBoot', 'vLogin', 'vTeamNew', 'vHome', 'vRoster', 'vTeam', 'vChart', 'vSum', 'vPitcher'];
+const VIEWS = ['vBoot', 'vLogin', 'vTeamNew', 'vHome', 'vRoster', 'vTeam', 'vChart', 'vSum', 'vPitcher', 'vImport'];
 function show(id) {
   for (const v of VIEWS) $(v)?.classList.toggle('hide', v !== id);
   document.body.classList.toggle('charting', id === 'vChart');
@@ -344,6 +345,72 @@ $('pForm').onsubmit = async e => {
   p._dirty = true; p._rev = (p._rev || 0) + 1;
   editing = null; renderRoster(); await save.players(st.players); scheduleSync(1000);
 };
+
+// ---------------- bulk import (paste from a spreadsheet or a CSV file)
+let imRows = [], imTimer = 0;
+const imTemplate = 'First,Last,#,Throws,Grad year\n';
+$('imTemplate').href = 'data:text/csv;charset=utf-8,' + encodeURIComponent(imTemplate);
+$('toImport').onclick = () => {
+  if (!isStaff()) return;
+  $('imText').value = ''; $('imFile').value = ''; $('imFileName').textContent = ''; $('imErr').textContent = '';
+  $('imYear').innerHTML = ''; $('imLevel').innerHTML = ''; renderImport(); show('vImport');
+};
+$('imBack').onclick = () => { editing = null; renderRoster(); };
+$('imText').oninput = () => { clearTimeout(imTimer); imTimer = setTimeout(() => { $('imYear').innerHTML = ''; $('imLevel').innerHTML = ''; renderImport(); }, 250); };
+$('imFile').onchange = async () => {
+  const f = $('imFile').files[0]; if (!f) return;
+  if (f.size > 2e6) { $('imFileName').textContent = 'That file is too big for a roster.'; return; }
+  if (/\.xlsx?$/i.test(f.name)) { $('imFileName').textContent = 'Excel files: use File › Save As › CSV, or copy the rows and paste them above.'; return; }
+  $('imText').value = await f.text(); $('imFileName').textContent = f.name;
+  $('imYear').innerHTML = ''; $('imLevel').innerHTML = ''; renderImport();
+};
+$('imYear').onchange = $('imLevel').onchange = $('imPitch').onchange = () => renderImport();
+function renderImport() {
+  const text = $('imText').value;
+  const firstPass = !$('imYear').options.length && !$('imLevel').options.length;
+  const year = $('imYear').value, level = $('imLevel').value;
+  const res = buildImport(text, { year: firstPass ? undefined : year, level: level || undefined, pitchersOnly: $('imPitch').checked, roster: st.players });
+  // season + team pickers only appear for multi-season / multi-team files; newest season picked by default
+  if (firstPass) {
+    $('imYear').innerHTML = res.years.length ? ['<option value="">All seasons</option>', ...res.years.map(y => `<option>${esc(y)}</option>`)].join('') : '';
+    $('imLevel').innerHTML = res.levels.length ? ['<option value="">All teams</option>', ...res.levels.map(l => `<option>${esc(l)}</option>`)].join('') : '';
+    if (res.years.length > 1) { $('imYear').value = res.years[0]; return renderImport(); }
+  }
+  $('imYearBox').classList.toggle('hide', res.years.length < 2);
+  $('imLevelBox').classList.toggle('hide', res.levels.length < 2);
+  $('imPitchRow').classList.toggle('hide', !res.hasPos);
+  $('imOpts').classList.toggle('hide', res.years.length < 2 && res.levels.length < 2 && !res.hasPos);
+  imRows = res.rows.map(r => ({ ...r, on: r.status === 'add' }));
+  $('imPrev').classList.toggle('hide', !text.trim());
+  drawImportRows();
+}
+function drawImportRows() {
+  const n = imRows.filter(r => r.on).length, dupes = imRows.filter(r => r.status === 'dupe').length;
+  $('imCount').textContent = imRows.length ? `${n} to add` + (dupes ? ` · ${dupes} already on your roster` : '') : 'No players found';
+  $('imRows').innerHTML = imRows.length ? imRows.map((r, i) => {
+    const can = r.status === 'add';
+    return `<tr class="${r.on ? '' : 'off'}"><td><input type="checkbox" data-i="${i}" ${r.on ? 'checked' : ''} ${can ? '' : 'disabled'} aria-label="Add ${esc(r.first)} ${esc(r.last)}"></td>
+      <td class="nm">${esc(r.first || '—')} ${esc(r.last)}${r.note ? `<small class="st${r.status === 'error' ? ' bad' : ''}">${esc(r.note)}</small>` : ''}</td><td>${esc(r.jersey)}</td>
+      <td>${can ? `<button type="button" class="hand${r.throwsKnown ? '' : ' check'}" data-h="${i}" aria-label="Throws ${r.throws}, tap to switch">${r.throws}</button>` : esc(r.throwsKnown ? r.throws : '')}</td>
+      <td>${esc(r.grad ?? '')}</td></tr>`;
+  }).join('') : '<tr><td colspan="5" class="note">Nothing to import yet. Check that the first row has column names like First, Last, #.</td></tr>';
+  for (const b of $('imRows').querySelectorAll('input[data-i]')) b.onchange = () => { imRows[b.dataset.i].on = b.checked; drawImportRows(); };
+  for (const b of $('imRows').querySelectorAll('button[data-h]')) b.onclick = () => { const r = imRows[b.dataset.h]; r.throws = r.throws === 'R' ? 'L' : 'R'; r.throwsKnown = true; r.note = r.note.replace(/Throws not given — check it( · )?/, ''); drawImportRows(); };
+  $('imGo').disabled = !n; $('imGo').textContent = n ? `Add ${n} ${n === 1 ? 'player' : 'players'}` : 'Add players';
+}
+$('imGo').onclick = async () => {
+  const add = imRows.filter(r => r.on && r.status === 'add');
+  if (!add.length) return;
+  for (const r of add) st.players.push({ id: crypto.randomUUID(), team_id: st.team.id, first_name: r.first, last_name: r.last || null, jersey: r.jersey || null, throws: r.throws, grad_year: r.grad, active: true, _dirty: true, _rev: 1 });
+  imRows = []; editing = null; renderRoster();
+  $('pErr').textContent = ''; flashRoster(`Added ${add.length} ${add.length === 1 ? 'player' : 'players'}.`);
+  await save.players(st.players); scheduleSync(300);
+};
+function flashRoster(msg) {
+  let el = $('rosterMsg');
+  if (!el) { el = document.createElement('p'); el.id = 'rosterMsg'; el.className = 'okmsg'; el.setAttribute('role', 'status'); $('plist').before(el); }
+  el.textContent = msg; clearTimeout(flashRoster.t); flashRoster.t = setTimeout(() => el.remove(), 6000);
+}
 
 // ---------------- team + invites
 async function renderTeam() {
