@@ -101,6 +101,8 @@ with sync_playwright() as pw:
     page.click('#swap')  # clear selection state isn't needed; just make sure nothing breaks
     page.click('#end'); check(page.inner_text('#end') == 'Tap to end', 'End pen needs a second tap'); page.click('#end')
     page.wait_for_selector('#vSum:not(.hide)')
+    check(page.evaluate("getComputedStyle(document.getElementById('sZone')).touchAction") != 'none', 'summary zone lets a swipe scroll the page')
+    check(page.evaluate("getComputedStyle(document.getElementById('zone')).touchAction") == 'none', 'charting zone still ignores swipes')
     stats_text = page.inner_text('#sStats')
     check('3\nPitches' in stats_text and '67%\nHit %' in stats_text, f'summary: 3 pitches, 67% hit ({stats_text!r})')
     page.screenshot(path=f'{SHOTS}/04-summary.png')
