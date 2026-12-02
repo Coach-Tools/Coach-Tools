@@ -4,7 +4,7 @@
 // player-on-team check, pitch team_id from its session, unique (session_id, seq).
 (function () {
   const DBKEY = 'mockdb';
-  const load = () => JSON.parse(localStorage.getItem(DBKEY) || 'null') || { users: [], teams: [], team_members: [], team_invites: [], players: [], bullpen_sessions: [], bullpen_pitches: [] };
+  const load = () => JSON.parse(localStorage.getItem(DBKEY) || 'null') || { users: [], teams: [], team_members: [], team_invites: [], players: [], bullpen_sessions: [], bullpen_pitches: [], bullpen_player_links: [] };
   const store = db => localStorage.setItem(DBKEY, JSON.stringify(db));
   const log = (window.__mockLog = window.__mockLog || []);
   const uuid = () => crypto.randomUUID();
@@ -25,6 +25,7 @@
         case 'teams': return isMember(db, r.id);
         case 'team_members': return isMember(db, r.team_id);
         case 'team_invites': return isOwner(db, r.team_id);
+        case 'bullpen_player_links': return isStaff(db, r.team_id);
         default: return isMember(db, r.team_id);
       }
     };
@@ -42,6 +43,7 @@
           return isStaff(db, r.team_id) || mine(r);
         }
         case 'bullpen_pitches': return isStaff(db, r.team_id) || chartedByMe(db, r.session_id);
+        case 'bullpen_player_links': return isStaff(db, r.team_id);
         default: return isMember(db, r.team_id);
       }
     };
@@ -50,6 +52,10 @@
       if (table === 'bullpen_sessions') {
         r.charted_by = r.charted_by || uid(); r.created_at = r.created_at || new Date().toISOString();
         if (!db.players.some(p => p.id === r.player_id && p.team_id === r.team_id)) throw { message: 'Player is not on this team' };
+      }
+      if (table === 'bullpen_player_links') {
+        if (!db.players.some(p => p.id === r.player_id && p.team_id === r.team_id)) throw { message: 'Player is not on this team' };
+        if (!r.revoked_at && db.bullpen_player_links.some(x => x.id !== r.id && x.player_id === r.player_id && !x.revoked_at)) throw { message: 'duplicate key value violates unique constraint "bullpen_player_links_one_active"' };
       }
       if (table === 'bullpen_pitches') {
         const s = db.bullpen_sessions.find(s => s.id === r.session_id); if (!s) throw { message: 'Unknown bullpen session' };
@@ -142,6 +148,18 @@
 
     async function rpc(name, args) {
       if (offline()) return { data: null, error: netErr };
+      if (name === 'bullpen_player_view') {   // same shape and limits as the real function; no sign-in needed
+        const db = load(), l = db.bullpen_player_links.find(x => x.token === args.link_token && !x.revoked_at);
+        if (!l) return { data: null, error: null };
+        const t = db.teams.find(x => x.id === l.team_id), p = db.players.find(x => x.id === l.player_id && x.team_id === l.team_id);
+        const pick = (o, ks) => Object.fromEntries(ks.map(k => [k, o[k] ?? null]));
+        const sessions = db.bullpen_sessions.filter(s => s.player_id === l.player_id && s.team_id === l.team_id)
+          .sort((a, b) => (b.session_date + b.created_at).localeCompare(a.session_date + a.created_at))
+          .map(s => ({ ...pick(s, ['id', 'session_date', 'pen_type', 'velo_enabled', 'intended_enabled', 'target_mode', 'velo_source', 'created_at']),
+            pitches: db.bullpen_pitches.filter(x => x.session_id === s.id).sort((a, b) => a.seq - b.seq)
+              .map(x => pick(x, ['id', 'seq', 'pitch_type', 'intended_x', 'intended_y', 'intended_x_min', 'intended_x_max', 'intended_y_min', 'intended_y_max', 'actual_x', 'actual_y', 'velo', 'result'])) }));
+        return { data: { team: { name: t.name, pitch_types: (t.settings || {}).pitch_types || null }, player: pick(p, ['id', 'first_name', 'last_name', 'jersey', 'throws', 'grad_year']), sessions }, error: null };
+      }
       const db = load(), me = getSess()?.user;
       if (name === 'accept_team_invite') {
         const inv = db.team_invites.find(i => i.token === args.invite_token && !i.accepted_at && i.email.toLowerCase() === (me?.email || '').toLowerCase());

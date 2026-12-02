@@ -1,6 +1,6 @@
 // Bullpen app shell: sign-in, team, roster, start/resume pens, history, sync.
 // The charting + summary screens live in modules/bullpen and get everything through deps.
-import { sb, isOnline, myTeams, createTeam, acceptInvite, createInvite, openInvites, deleteInvite, memberCount, sync } from './sync.js';
+import { sb, isOnline, myTeams, createTeam, acceptInvite, createInvite, openInvites, deleteInvite, memberCount, sync, getPlayerLink, createPlayerLink, revokePlayerLink } from './sync.js';
 import { kv, sessions as sessStore, askPersist, persistent } from './store.js';
 import { createBullpen } from '../modules/bullpen/charting.js';
 import { stats, rowToPitch } from '../modules/bullpen/geometry.js';
@@ -230,6 +230,12 @@ function mountModule() {
     save: saveSession, remove: removeSession, exit: renderHome, canEdit: canEditPen, canDelete: canDeletePen,
     sessions: () => [...st.sessions.values()], isStaff,
     editPlayer: id => { editing = id; renderRoster(); }, back: () => { editing = null; renderRoster(); },
+    share: {
+      get: pid => getPlayerLink(pid),
+      create: pid => createPlayerLink(st.team.id, pid),
+      revoke: id => revokePlayerLink(id),
+      url: token => `${location.origin}/player.html?p=${token}`,
+    },
   });
 }
 

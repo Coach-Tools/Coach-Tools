@@ -41,6 +41,9 @@ const TEMPLATE = `
     <div class="seg" id="anRange" style="margin-bottom:8px"><button data-r="all">All</button><button data-r="7">7 days</button><button data-r="30">30 days</button><button data-r="90">90 days</button></div>
     <div class="row2"><div><label for="anFrom">From</label><input type="date" id="anFrom"></div><div><label for="anTo">To</label><input type="date" id="anTo"></div></div>
     <div class="stats one" id="anStats" style="margin-top:12px"></div></div>
+  <div class="card hide" id="anShare"><h2>Share with player</h2>
+    <p class="note" style="margin-top:0">One link shows him all of his pens, including new ones as they're charted. No login. Anyone who has the link can see this pitcher's pens; turn it off anytime.</p>
+    <div id="anShareBody"></div></div>
   <div class="chips" id="anF" style="margin-bottom:10px"></div>
   <div class="fig"><svg id="anZone" viewBox="0 0 ${W} ${H}" role="img" aria-label="Every pitch in this date range"></svg></div>
   <div class="card" style="margin-top:14px"><h2>By pitch type</h2><div class="scroll"><table id="anTab"></table></div><p class="note" id="anNote"></p></div>
@@ -68,7 +71,9 @@ const TEMPLATE = `
  *  sessions()      -> every pen on this device for the team (for the pitcher page)
  *  isStaff()       -> owner/coach (shows "Edit pitcher")
  *  editPlayer(id)  open the shell's roster editor for a pitcher
- *  back()          leave the pitcher page (shell's roster)
+ *  back()          leave the pitcher page (shell's roster); null = no Done button (player link view)
+ *  pitcherTitle()  optional header title for the pitcher page (default "Pitcher")
+ *  share           optional { get(playerId), create(playerId), revoke(linkId), url(token) } for coaches
  */
 export function createBullpen(deps) {
   deps.root.insertAdjacentHTML('beforeend', TEMPLATE);
@@ -361,7 +366,35 @@ export function createBullpen(deps) {
     anId = playerId; anF = null; COL = colors();
     if (!anRangeKey) anRangeKey = 'all';
     setRange(anRangeKey);
-    deps.show('vPitcher'); renderPitcher();
+    deps.show('vPitcher'); renderPitcher(); renderShare();
+  }
+  // coaches: create / copy / turn off the player's link
+  let shareArm = null;
+  async function renderShare() {
+    const card = $('anShare'), body = $('anShareBody');
+    if (!deps.share || !deps.isStaff()) { card.classList.add('hide'); return; }
+    card.classList.remove('hide'); body.innerHTML = '<p class="note">Loading…</p>';
+    const id = anId;
+    let link;
+    try { link = await deps.share.get(id); }
+    catch (e) { body.innerHTML = '<p class="note">Connect to the internet to share pens with this pitcher.</p>'; return; }
+    if (id !== anId) return;
+    if (!link) {
+      body.innerHTML = '<button class="go" id="anShareMake">Create his link</button><p class="err" id="anShareErr"></p>';
+      $('anShareMake').onclick = async () => {
+        try { await deps.share.create(id); renderShare(); }
+        catch (e) { $('anShareErr').textContent = /not on this team|violates/.test(e.message) ? 'This pitcher hasn\'t uploaded yet. Try again once the app says All synced.' : e.message; }
+      };
+      return;
+    }
+    const url = deps.share.url(link.token);
+    body.innerHTML = `<div class="invite" id="anShareUrl">${esc(url)}</div><div class="bar"><button id="anShareCopy">Copy link</button><button id="anShareOff">Turn off link</button></div><p class="note" id="anShareMsg"></p>`;
+    $('anShareCopy').onclick = async () => { try { await navigator.clipboard.writeText(url); $('anShareMsg').textContent = 'Copied. Text it to him; he can save it to his home screen.'; } catch (e) { $('anShareMsg').textContent = 'Copy was blocked: press and hold the link to copy it.'; } };
+    $('anShareOff').onclick = async () => {
+      if (!shareArm) { $('anShareOff').textContent = 'Tap again to turn off'; shareArm = setTimeout(() => { shareArm = null; const b = $('anShareOff'); if (b) b.textContent = 'Turn off link'; }, 3000); return; }
+      clearTimeout(shareArm); shareArm = null;
+      try { await deps.share.revoke(link.id); renderShare(); } catch (e) { $('anShareMsg').textContent = e.message; }
+    };
   }
   function setRange(key) {
     anRangeKey = key;
@@ -380,7 +413,9 @@ export function createBullpen(deps) {
       .sort((a, b) => (b.session_date + (b.created_at || b._t || '')).localeCompare(a.session_date + (a.created_at || a._t || '')));
     const ps = pens.flatMap(s => (s._pitches || []).map(rowToPitch));
     const k = stats(ps);
-    deps.setHeader({ titleHtml: 'Pitcher', metaHtml: '<button class="hbtn" id="hDone">Done</button>', done: deps.back });
+    deps.setHeader(deps.back
+      ? { titleHtml: esc(deps.pitcherTitle?.() || 'Pitcher'), metaHtml: '<button class="hbtn" id="hDone">Done</button>', done: deps.back }
+      : { titleHtml: esc(deps.pitcherTitle?.() || 'Pitcher'), metaHtml: 'Bullpen' });
     $('anTitle').textContent = pname(pl);
     $('anEdit').classList.toggle('hide', !deps.isStaff());
     $('anSub').textContent = [pl.throws ? pl.throws + 'HP' : '', pl.grad_year ? 'Class of ' + pl.grad_year : '', `${all.length} ${all.length === 1 ? 'pen' : 'pens'} total`].filter(Boolean).join(' · ');

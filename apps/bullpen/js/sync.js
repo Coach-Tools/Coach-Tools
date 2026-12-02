@@ -48,6 +48,23 @@ export async function openInvites(teamId) {
 
 export async function deleteInvite(id) { must(await sb.from('team_invites').delete().eq('id', id)); }
 
+// ---- player share links (one active link per player; coaches only)
+export async function getPlayerLink(playerId) {
+  return must(await sb.from('bullpen_player_links').select('id, token, created_at').eq('player_id', playerId).is('revoked_at', null).maybeSingle());
+}
+export async function createPlayerLink(teamId, playerId) {
+  const row = { id: crypto.randomUUID(), team_id: teamId, player_id: playerId, token: crypto.randomUUID() };
+  must(await sb.from('bullpen_player_links').insert(row));
+  return row;
+}
+export async function revokePlayerLink(id) {
+  must(await sb.from('bullpen_player_links').update({ revoked_at: new Date().toISOString() }).eq('id', id));
+}
+// what a player sees from his link (no sign-in); null when the link is wrong or turned off
+export async function fetchPlayerView(token) {
+  return must(await sb.rpc('bullpen_player_view', { link_token: token }));
+}
+
 export async function memberCount(teamId) {
   return must(await sb.from('team_members').select('user_id').eq('team_id', teamId)).length;
 }

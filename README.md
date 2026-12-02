@@ -57,8 +57,13 @@ Supabase's built-in email only delivers to people on your own Supabase team, a c
 | Edit roster | ✓ | ✓ | |
 | Change pitcher / edit someone else's pen, delete pens | ✓ | ✓ | |
 | Team settings (pitch types, defaults), invites | ✓ | | |
+| Pitcher pages (all pens, totals by date range) | ✓ | ✓ | |
+| Share a pitcher's link with him | ✓ | ✓ | |
 
 The database enforces these rules, not just the screens.
+
+### Sharing pens with players
+Roster → tap a pitcher → **Share with player → Create his link** → Copy and text it to him. The link (`/player.html?p=…`) shows **only his pens**, read-only, with no login, and updates as new pens are charted. Anyone who has the link can see that pitcher's pens; **Turn off link** stops it right away, and you can make a new one.
 
 ## How it works
 - **Offline first.** Every pitch is saved on the device the moment it's logged. Pens upload when the device is online (automatically, and right away when a pen ends). The home screen shows "All synced" or how many pens are waiting. Records get their ids on the device, so a half-finished upload just finishes later, never duplicates.
@@ -68,7 +73,9 @@ The database enforces these rules, not just the screens.
 ## Database
 Supabase project `cypryodxjfxgfhqqcweq` (us-east-1). Migrations applied:
 1. `bullpen_foundation`, 2. `move_team_helpers_private`, 3. `index_created_by_fkeys` (applied 2026-12-02 from an earlier session; their SQL isn't in this repo yet. The live database is the source of truth: `supabase db pull` with the Supabase CLI recreates them)
-4. `20261202171225_bullpen_zone_targets.sql` and 5. `20261202175933_bullpen_charter_role.sql` (in `supabase/migrations/`)
+4. `20261202171225_bullpen_zone_targets.sql`, 5. `20261202175933_bullpen_charter_role.sql`, 6. `20261202195146_bullpen_player_links.sql` (in `supabase/migrations/`)
+
+`public.bullpen_player_view(link_token)` is intentionally callable without signing in (it's how player links work). It returns only one player's pens for a valid, not-turned-off link; the Supabase security advisor will list it, and that's expected.
 
 Rules for new tables: prefix with the tool name, `team_id` on every row, RLS on, and explicit grants (automatic API grants are off for this project).
 
@@ -76,7 +83,7 @@ Rules for new tables: prefix with the tool name, `team_id` on every row, RLS on,
 ```
 node tests/bullpen/geometry.test.mjs                    # zone math matches the database
 pip install playwright && playwright install chromium
-python3 tests/bullpen/run_tests.py                       # 57 browser checks: phone + iPad, offline, invites, charter
+python3 tests/bullpen/run_tests.py                       # 76 browser checks: phone + iPad, offline, invites, charter, pitcher page, player links
 ```
 The browser tests swap the Supabase library for `tests/bullpen/supabase-mock.js`, a stand-in that follows the same rules as the real database, so they run with no internet.
 

@@ -1,0 +1,25 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>My pens</title>
+<!-- No web manifest on purpose: on iPhone, "Add to Home Screen" then keeps this exact link (with the player's code). -->
+<meta name="theme-color" content="#1f4f8f">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="My pens">
+<meta name="robots" content="noindex, nofollow">
+<meta name="referrer" content="no-referrer">
+<link rel="icon" href="/icons/icon-192.png">
+<link rel="apple-touch-icon" href="/icons/apple-touch-icon.png">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700&family=Barlow:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/styles.css">
+</head><body>
+<header><div class="row"><h1 id="hTitle">Bullpen</h1><div class="meta" id="hmeta"></div></div></header>
+<main id="main">
+<section id="vBoot"><p class="note" id="bootMsg">Loading your pens…</p></section>
+</main>
+<p class="note" id="pvNote" style="max-width:900px;margin:0 auto;padding:0 max(4vw,14px) 30px"></p>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.6/dist/umd/supabase.js"></script>
+<script type="module" src="/js/player.js"></script>
+</body></html>

@@ -15,6 +15,7 @@ Requirements live in the claude.ai project "Parkview Team Hub": `claude/bullpen-
 - Hit/miss math in `modules/bullpen/geometry.js` must match the database view `bullpen_pitch_detail`.
 - Every table: tool-name prefix, `team_id`, RLS on, explicit grants (auto-grants are OFF on this Supabase project). Run the Supabase security advisor after schema changes.
 - Roles: owner + coach = staff (full team access); `charter` = shared bullpen device that can only chart and fix pens it charted (`charted_by`). Enforced by RLS (`private.is_team_staff`, `private.charted_by_me`); the app hides the same buttons via `canEdit`/`canDelete`. Keep the stand-in database (`tests/bullpen/supabase-mock.js`) in step with any policy change.
+- Player links: `bullpen_player_links` (staff-managed, one active per player) + `public.bullpen_player_view(token)` (security definer, callable by anon) returns ONLY that player's pens. Never add notes, other players, `charted_by` or override flags to it. Player page is `player.html` + `js/player.js` (no manifest on purpose, so iOS home-screen keeps the link's code).
 - No green in the app's chrome/branding (rival school's color). Exception: selected target zones are light green.
 
 ## Before pushing
