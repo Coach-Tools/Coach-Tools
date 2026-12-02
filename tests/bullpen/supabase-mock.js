@@ -58,6 +58,7 @@
         r.charted_by = r.charted_by || uid(); r.created_at = r.created_at || new Date().toISOString();
         if (!db.players.some(p => p.id === r.player_id && p.team_id === r.team_id)) throw { message: 'Player is not on this team' };
       }
+      if (table === 'teams' && ((r.settings || {}).brand || {}).logo && r.settings.brand.logo.length > 150000) throw { message: 'violates check constraint "teams_brand_logo_size"' };
       if (table === 'team_invites' && !['owner', 'coach'].includes(r.role)) throw { message: 'new row violates check constraint "team_invites_role_check"' };
       if (table === 'bullpen_player_links') {
         if (!db.players.some(p => p.id === r.player_id && p.team_id === r.team_id)) throw { message: 'Player is not on this team' };
@@ -172,7 +173,7 @@
           .map(s => ({ ...pick(s, ['id', 'session_date', 'pen_type', 'velo_enabled', 'intended_enabled', 'target_mode', 'velo_source', 'created_at']),
             pitches: db.bullpen_pitches.filter(x => x.session_id === s.id).sort((a, b) => a.seq - b.seq)
               .map(x => pick(x, ['id', 'seq', 'pitch_type', 'intended_x', 'intended_y', 'intended_x_min', 'intended_x_max', 'intended_y_min', 'intended_y_max', 'actual_x', 'actual_y', 'velo', 'result'])) }));
-        return { data: { team: { name: t.name, pitch_types: (t.settings || {}).pitch_types || null }, player: pick(p, ['id', 'first_name', 'last_name', 'jersey', 'throws', 'grad_year']), sessions }, error: null };
+        return { data: { team: { name: t.name, pitch_types: (t.settings || {}).pitch_types || null, brand: (t.settings || {}).brand || null }, player: pick(p, ['id', 'first_name', 'last_name', 'jersey', 'throws', 'grad_year']), sessions }, error: null };
       }
       const db = load(), me = getSess()?.user;
       if (name === 'accept_team_invite') {

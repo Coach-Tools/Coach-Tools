@@ -3,6 +3,7 @@
 // bullpen_player_view decides what a link can see; a wrong or turned-off link gets nothing.
 import { fetchPlayerView } from './sync.js';
 import { createBullpen } from '../modules/bullpen/charting.js';
+import { applyBrand } from './brand.js';
 
 const $ = id => document.getElementById(id);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -39,6 +40,7 @@ async function load() {
   if (!data || !data.player) return fail();
 
   teamName = data.team?.name || 'Bullpen';
+  applyBrand(data.team?.brand, { cache: false });
   document.title = `${data.player.first_name}'s pens`;
   const P = data.player;
   let types = Array.isArray(data.team?.pitch_types) && data.team.pitch_types.length ? data.team.pitch_types : DEFAULT_TYPES;

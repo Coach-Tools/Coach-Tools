@@ -5,6 +5,7 @@ import { kv, sessions as sessStore, askPersist, persistent } from './store.js';
 import { createBullpen } from '../modules/bullpen/charting.js';
 import { stats, rowToPitch } from '../modules/bullpen/geometry.js';
 import { buildImport } from './importer.js';
+import { applyBrand, applyCachedBrand, cleanBrand, shrinkLogo, onColor, inkOf, DEFAULT_BRAND } from './brand.js';
 
 const $ = id => document.getElementById(id);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -102,6 +103,7 @@ async function runSync() {
     console.error('sync', e); lastErr = (e && (e.message || e.error_description)) || 'network problem';
   } finally {
     syncing = false; renderSync();
+    if (st.team && !lookDirty) applyBrand(st.team.settings?.brand);
     // refresh lists only: never reset a form the coach is filling in
     if (!$('vHome').classList.contains('hide')) refreshHome();
     if (!$('vRoster').classList.contains('hide')) renderPlayerList();
@@ -255,6 +257,7 @@ async function loadTeam(online) {
   if (!team && teamId) { team = await kv.get('team:' + teamId); role = team?._role; }
   if (!team) { if (!isOnline()) { renderLogin('Connect to WiFi once to load your team on this device.'); return; } if (st.user.anon) return renderPin(); show('vTeamNew'); return; }
   st.team = team; st.role = role || team._role;
+  applyBrand(team.settings?.brand);
   st.players = (await kv.get('players:' + teamId)) || [];
   st.deletedSessions = (await kv.get('deleted:' + teamId)) || [];
   st.extraTypes = (await kv.get('types:' + teamId)) || [];
@@ -469,6 +472,7 @@ async function renderTeam() {
   $('tmInfo').textContent = [st.team.school, roleText, st.user?.email].filter(Boolean).join(' · ');
   $('inviteCard').classList.toggle('hide', st.role !== 'owner');
   $('devChartNote').classList.toggle('hide', !st.user?.anon);
+  renderLook();
   renderPinCard();
   $('devInfo').innerHTML = `Pens save on this device first and upload when it's online. ${persistent() ? '' : '<b>This browser is not keeping data between visits; use a normal (not private) window.</b> '}` +
     `On an iPad, install it: Safari → Share → <b>Add to Home Screen</b>. Open it once on WiFi before going offline.`;
@@ -533,8 +537,49 @@ $('pinForm').onsubmit = async e => {
   catch (err) { $('pinErr').textContent = err.message; }
 };
 
+// ---------------- team look (owner): colors + logo
+let look = null, lookDirty = false;
+function renderLook() {
+  $('lookCard').classList.toggle('hide', st.role !== 'owner');
+  if (st.role !== 'owner') return;
+  const b = cleanBrand(st.team.settings?.brand);
+  look = { primary: b.primary || DEFAULT_BRAND.primary, accent: b.accent || DEFAULT_BRAND.accent, logo: b.logo };
+  lookDirty = false; $('bErr').textContent = ''; drawLook();
+}
+function drawLook() {
+  $('bPrimary').value = look.primary; $('bAccent').value = look.accent;
+  $('bLogoImg').classList.toggle('hide', !look.logo); $('bLogoNone').classList.toggle('hide', !!look.logo); $('bLogoRm').classList.toggle('hide', !look.logo);
+  $('bPrevLogo').classList.toggle('hide', !look.logo);
+  if (look.logo) { $('bLogoImg').src = look.logo; $('bPrevLogo').src = look.logo; }
+  $('bPrevBar').style.background = look.primary; $('bPrevBar').style.color = onColor(look.primary);
+  $('bPrevName').textContent = st.team.name;
+  $('bPrevBtn').style.background = look.accent; $('bPrevBtn').style.color = onColor(look.accent);
+  $('bPrevLink').style.color = inkOf(look.primary);
+  $('bSave').textContent = lookDirty ? 'Save team look' : 'Saved'; $('bSave').disabled = !lookDirty;
+}
+$('bPrimary').oninput = () => { look.primary = $('bPrimary').value; lookDirty = true; drawLook(); };
+$('bAccent').oninput = () => { look.accent = $('bAccent').value; lookDirty = true; drawLook(); };
+$('bLogoFile').onchange = async () => {
+  const f = $('bLogoFile').files[0]; $('bLogoFile').value = ''; if (!f) return;
+  try { look.logo = await shrinkLogo(f); lookDirty = true; $('bErr').textContent = ''; drawLook(); }
+  catch (e) { $('bErr').textContent = e.message; }
+};
+$('bLogoRm').onclick = () => { look.logo = null; lookDirty = true; drawLook(); };
+$('bReset').onclick = () => { look.primary = DEFAULT_BRAND.primary; look.accent = DEFAULT_BRAND.accent; lookDirty = true; drawLook(); };
+$('bSave').onclick = async () => {
+  const brand = {};
+  if (look.primary !== DEFAULT_BRAND.primary) brand.primary = look.primary;
+  if (look.accent !== DEFAULT_BRAND.accent) brand.accent = look.accent;
+  if (look.logo) brand.logo = look.logo;
+  const settings = { ...(st.team.settings || {}) };
+  if (Object.keys(brand).length) settings.brand = brand; else delete settings.brand;
+  st.team.settings = settings; st.team._dirty = true; st.team._rev = (st.team._rev || 0) + 1;
+  await save.team(st.team); applyBrand(brand); lookDirty = false; drawLook(); scheduleSync(300);
+};
+
 // ---------------- boot
 async function boot() {
+  applyCachedBrand();
   if ('serviceWorker' in navigator && location.protocol.startsWith('http')) navigator.serviceWorker.register('/sw.js').catch(e => console.warn('sw', e));
   askPersist();
   const params = new URLSearchParams(location.search);

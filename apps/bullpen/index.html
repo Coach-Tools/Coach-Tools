@@ -14,7 +14,7 @@
 <link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700&family=Barlow:wght@400;500;600;700&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="/styles.css">
 </head><body>
-<header><div class="row"><h1 id="hTitle">Bullpen</h1><div class="meta" id="hmeta"></div></div></header>
+<header><div class="row"><div class="hl"><img id="hLogo" class="hlogo hide" alt=""><h1 id="hTitle">Bullpen</h1></div><div class="meta" id="hmeta"></div></div></header>
 <main id="main">
 
 <section id="vBoot"><p class="note">Loading…</p></section>
@@ -135,6 +135,18 @@
 <section id="vTeam" class="hide">
   <div class="nav2"><button data-home>‹ Back</button></div>
   <div class="card"><h2 id="tmName"></h2><p class="note" id="tmInfo" style="margin-top:0"></p></div>
+  <div class="card hide" id="lookCard"><h2>Team look</h2>
+    <p class="note" style="margin-top:0">Your colors and logo show in the app, on charting devices, and on your players' pages.</p>
+    <div class="row2"><div><label for="bPrimary">Top bar color</label><input type="color" id="bPrimary"></div><div><label for="bAccent">Button color</label><input type="color" id="bAccent"></div></div>
+    <label>Logo</label>
+    <div class="logorow"><div class="logobox"><img id="bLogoImg" alt="Logo preview" class="hide"><span id="bLogoNone">None</span></div>
+      <div class="logobtns"><label class="filebtn" for="bLogoFile">Choose a picture</label><input type="file" id="bLogoFile" accept="image/png,image/jpeg,image/webp"><button type="button" class="linkbtn hide" id="bLogoRm">Remove logo</button></div></div>
+    <p class="note" style="margin:6px 0 0">A square logo with a see-through (PNG) background looks best.</p>
+    <div class="bprev" id="bPrev" aria-label="Preview"><div class="bph" id="bPrevBar"><img id="bPrevLogo" class="hide" alt=""><span id="bPrevName"></span></div><div class="bpb"><span id="bPrevBtn">Start pen</span><span id="bPrevLink">Link text</span></div></div>
+    <div class="bar" style="margin-top:12px"><button class="go" type="button" id="bSave">Save team look</button></div>
+    <button class="linkbtn" type="button" id="bReset">Back to the default colors</button>
+    <p class="err" id="bErr" role="alert"></p>
+  </div>
   <div class="card hide" id="pinCard"><h2>Charting devices</h2>
     <p class="note" style="margin-top:0">For the bullpen iPad or a player's phone: on the sign-in screen they tap <b>Chart a pen</b> and enter the team code and PIN. Charting devices can chart pens and fix their own pens only (no roster, no deleting, no settings).</p>
     <div id="pinInfo"></div>
