@@ -4,6 +4,7 @@
 import { fetchPlayerView } from './sync.js';
 import { createBullpen } from '../modules/bullpen/charting.js';
 import { applyBrand } from './brand.js';
+import { installCard } from './install.js';
 
 const $ = id => document.getElementById(id);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -64,7 +65,10 @@ async function load() {
   module.openPitcher(P.id);
   $('pvNote').textContent = savedAt
     ? `Offline: showing your pens as of ${new Date(savedAt).toLocaleString([], { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })}.`
-    : 'Tip: save this page to your home screen to check your pens anytime. Only your coaches can change them.';
+    : 'Only your coaches can change your pens.';
+  installCard($('instPlayer'), { text: 'Check your pens anytime: add this page to your {device}.', title: 'Your pens, one tap away',
+    blurb: 'A few seconds, no App Store. Once it\'s on your Home Screen, this page opens straight to your pens like any other app.',
+    after: 'The Home Screen icon keeps your private link, so you won\'t need the text again.' });
 }
 if ('serviceWorker' in navigator && location.protocol.startsWith('http')) navigator.serviceWorker.register('/sw.js').catch(() => {});
 load();

@@ -5,6 +5,7 @@ import { kv, sessions as sessStore, askPersist, persistent } from './store.js';
 import { createBullpen } from '../modules/bullpen/charting.js';
 import { stats, rowToPitch } from '../modules/bullpen/geometry.js';
 import { buildImport } from './importer.js';
+import { installCard } from './install.js';
 import { applyBrand, applyCachedBrand, cleanBrand, shrinkLogo, onColor, DEFAULT_BRAND } from './brand.js';
 
 const $ = id => document.getElementById(id);
@@ -120,6 +121,7 @@ $('syncNow').onclick = () => { lastErr = null; scheduleSync(0); };
 // ---------------- sign in
 let signUpMode = false, recoveryMode = false;
 function renderLogin(msg = '') {
+  installCard($('instLogin'), { ...INST_APP, text: 'Add Bullpen to your {device}\'s Home Screen first, then sign in there.', after: 'Then open Bullpen from the Home Screen and sign in there; the Home Screen app keeps its own sign-in.' });
   $('lHead').textContent = recoveryMode ? 'Set a new password' : signUpMode ? 'Create a coach account' : 'Coach sign in';
   $('lGo').textContent = recoveryMode ? 'Save new password' : signUpMode ? 'Create account' : 'Sign in';
   $('lSwap').textContent = signUpMode ? 'Already have an account? Sign in' : 'New coach? Create an account';
@@ -169,6 +171,8 @@ function deviceKind() {
   return 'Computer';
 }
 function renderPin(msg = '') {
+  installCard($('instPin'), { ...INST_APP, sticky: true, text: 'First add Bullpen to this {device}\'s Home Screen, then enter the code there.',
+    after: 'Then open Bullpen from the Home Screen and enter the charting code there; the Home Screen app keeps its own sign-in.' });
   $('kCode').value = localStorage.getItem('bullpen-chartcode') || $('kCode').value;
   $('kErr').textContent = msg; show('vPin');
   $('kCode').focus?.();
@@ -299,8 +303,12 @@ async function defaults() {
     velo_enabled: d.velo_enabled ?? t.velo_enabled ?? true, chart_view: d.chart_view ?? t.chart_view ?? 'catcher',
   };
 }
+const INST_APP = { title: 'Bullpen, one tap away', text: 'Bullpen works best as an app on your {device}.',
+  blurb: 'A few seconds, no App Store. Once it\'s on your Home Screen, Bullpen opens like any other app and works without WiFi in the bullpen.',
+  after: 'The first time you open the Home Screen icon, sign in once more there.' };
 async function renderHome() {
   show('vHome');
+  installCard($('instHome'), INST_APP);
   refreshHome();
   const d = await defaults();
   $('oT').checked = d.intended_enabled; $('oV').checked = d.velo_enabled; view = d.chart_view; tmode = d.target_mode; setSeg();
