@@ -152,15 +152,17 @@ textarea:focus-visible{outline:3px solid var(--clay);outline-offset:2px}
 .hl{display:flex;align-items:center;gap:10px;min-width:0;flex:1}
 .hlogo{height:40px;width:auto;max-width:72px;object-fit:contain;flex:none}
 body.charting .hlogo{display:none}
-input[type=color]{padding:4px;height:48px;cursor:pointer}
-.logorow{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
-.logobox{width:72px;height:72px;border:1px dashed var(--line);border-radius:10px;display:grid;place-items:center;background:var(--zone);overflow:hidden}
-.logobox img{max-width:64px;max-height:64px;object-fit:contain}.logobox span{font-size:13px;color:var(--mute)}
-.logobtns{display:flex;flex-direction:column;align-items:flex-start;gap:4px}
+input[type=color]{padding:3px;height:44px;cursor:pointer}
+.lookgrid{display:grid;grid-template-columns:1fr 1fr 1.4fr;gap:10px;align-items:start}
+.lookgrid label{margin-top:0}
+.logorow{display:flex;align-items:center;gap:8px}
+.logobox{width:44px;height:44px;flex:none;border:1px dashed var(--line);border-radius:8px;display:grid;place-items:center;background:var(--zone);overflow:hidden}
+.logobox img{max-width:40px;max-height:40px;object-fit:contain}.logobox span{font-size:11px;color:var(--mute)}
+.logobtns{display:flex;flex-direction:column;align-items:flex-start;line-height:1}
 .logobtns input[type=file]{position:absolute;width:1px;height:1px;opacity:0}
-.bprev{margin-top:14px;border:1px solid var(--line);border-radius:10px;overflow:hidden}
-.bph{display:flex;align-items:center;gap:8px;padding:10px 12px;font:700 22px/1.1 "Barlow Condensed",sans-serif}
-.bph img{height:30px;max-width:56px;object-fit:contain}
-.bpb{display:flex;align-items:center;gap:14px;padding:10px 12px;background:var(--card)}
-#bPrevBtn{padding:8px 16px;border-radius:10px;font-weight:600}#bPrevLink{font-weight:600;text-decoration:underline;font-size:14px}
+.filebtn.sm{min-height:32px;padding:4px 10px;font-size:14px}.logobtns .linkbtn{min-height:24px;font-size:13px;padding:2px 0}
+.bprev{display:flex;align-items:center;gap:8px;margin-top:12px;padding:8px 10px;border-radius:10px;font:700 20px/1.1 "Barlow Condensed",sans-serif}
+.bprev img{height:28px;max-width:48px;object-fit:contain}#bPrevName{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#bPrevBtn{padding:5px 12px;border-radius:8px;font:600 14px Barlow,system-ui,sans-serif}
+.lookbar{display:flex;align-items:center;gap:14px;margin-top:10px}.lookbar .go{width:auto;flex:none;min-height:44px;font-size:17px;padding:8px 26px}
 .hl h1{min-width:0;flex:1}

@@ -5,7 +5,7 @@ import { kv, sessions as sessStore, askPersist, persistent } from './store.js';
 import { createBullpen } from '../modules/bullpen/charting.js';
 import { stats, rowToPitch } from '../modules/bullpen/geometry.js';
 import { buildImport } from './importer.js';
-import { applyBrand, applyCachedBrand, cleanBrand, shrinkLogo, onColor, inkOf, DEFAULT_BRAND } from './brand.js';
+import { applyBrand, applyCachedBrand, cleanBrand, shrinkLogo, onColor, DEFAULT_BRAND } from './brand.js';
 
 const $ = id => document.getElementById(id);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -554,8 +554,7 @@ function drawLook() {
   $('bPrevBar').style.background = look.primary; $('bPrevBar').style.color = onColor(look.primary);
   $('bPrevName').textContent = st.team.name;
   $('bPrevBtn').style.background = look.accent; $('bPrevBtn').style.color = onColor(look.accent);
-  $('bPrevLink').style.color = inkOf(look.primary);
-  $('bSave').textContent = lookDirty ? 'Save team look' : 'Saved'; $('bSave').disabled = !lookDirty;
+  $('bSave').textContent = lookDirty ? 'Save' : 'Saved'; $('bSave').disabled = !lookDirty;
 }
 $('bPrimary').oninput = () => { look.primary = $('bPrimary').value; lookDirty = true; drawLook(); };
 $('bAccent').oninput = () => { look.accent = $('bAccent').value; lookDirty = true; drawLook(); };

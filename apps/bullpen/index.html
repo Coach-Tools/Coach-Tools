@@ -135,18 +135,6 @@
 <section id="vTeam" class="hide">
   <div class="nav2"><button data-home>‹ Back</button></div>
   <div class="card"><h2 id="tmName"></h2><p class="note" id="tmInfo" style="margin-top:0"></p></div>
-  <div class="card hide" id="lookCard"><h2>Team look</h2>
-    <p class="note" style="margin-top:0">Your colors and logo show in the app, on charting devices, and on your players' pages.</p>
-    <div class="row2"><div><label for="bPrimary">Top bar color</label><input type="color" id="bPrimary"></div><div><label for="bAccent">Button color</label><input type="color" id="bAccent"></div></div>
-    <label>Logo</label>
-    <div class="logorow"><div class="logobox"><img id="bLogoImg" alt="Logo preview" class="hide"><span id="bLogoNone">None</span></div>
-      <div class="logobtns"><label class="filebtn" for="bLogoFile">Choose a picture</label><input type="file" id="bLogoFile" accept="image/png,image/jpeg,image/webp"><button type="button" class="linkbtn hide" id="bLogoRm">Remove logo</button></div></div>
-    <p class="note" style="margin:6px 0 0">A square logo with a see-through (PNG) background looks best.</p>
-    <div class="bprev" id="bPrev" aria-label="Preview"><div class="bph" id="bPrevBar"><img id="bPrevLogo" class="hide" alt=""><span id="bPrevName"></span></div><div class="bpb"><span id="bPrevBtn">Start pen</span><span id="bPrevLink">Link text</span></div></div>
-    <div class="bar" style="margin-top:12px"><button class="go" type="button" id="bSave">Save team look</button></div>
-    <button class="linkbtn" type="button" id="bReset">Back to the default colors</button>
-    <p class="err" id="bErr" role="alert"></p>
-  </div>
   <div class="card hide" id="pinCard"><h2>Charting devices</h2>
     <p class="note" style="margin-top:0">For the bullpen iPad or a player's phone: on the sign-in screen they tap <b>Chart a pen</b> and enter the team code and PIN. Charting devices can chart pens and fix their own pens only (no roster, no deleting, no settings).</p>
     <div id="pinInfo"></div>
@@ -166,6 +154,17 @@
   </div>
   <div class="card"><h2>This device</h2><p class="note" id="devInfo" style="margin-top:0"></p><p class="note hide" id="devChartNote" style="margin-top:0"><b>This is a charting device.</b> Signing out removes it from the team; you'd need the team code and PIN again.</p>
     <button data-signout type="button">Sign out</button></div>
+  <div class="card hide" id="lookCard"><h2>Team look</h2>
+    <div class="lookgrid">
+      <div><label for="bPrimary">Top bar</label><input type="color" id="bPrimary"></div>
+      <div><label for="bAccent">Buttons</label><input type="color" id="bAccent"></div>
+      <div><label for="bLogoFile">Logo</label><div class="logorow"><div class="logobox"><img id="bLogoImg" alt="Logo preview" class="hide"><span id="bLogoNone">None</span></div>
+        <div class="logobtns"><label class="filebtn sm" for="bLogoFile">Choose</label><input type="file" id="bLogoFile" accept="image/png,image/jpeg,image/webp"><button type="button" class="linkbtn hide" id="bLogoRm">Remove</button></div></div></div>
+    </div>
+    <div class="bprev" id="bPrevBar" aria-label="Preview"><img id="bPrevLogo" class="hide" alt=""><span id="bPrevName"></span><span id="bPrevBtn">Start pen</span></div>
+    <div class="lookbar"><button class="go" type="button" id="bSave">Save</button><button class="linkbtn" type="button" id="bReset">Default colors</button></div>
+    <p class="err" id="bErr" role="alert"></p>
+  </div>
 </section>
 
 </main>
