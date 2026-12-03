@@ -43,23 +43,23 @@ Supabase's built-in email only delivers to people on your own Supabase team, a c
 - **For the beta (simplest):** Authentication → **Sign In / Providers → Email** → turn **off "Confirm email"**. Coaches can create an account and start right away. Password-reset emails still won't reach them, so you reset passwords for them from the Supabase dashboard (Authentication → Users).
 - **Before a wider rollout:** add a free email service (Resend, Brevo, etc.) under Authentication → **Emails → SMTP Settings**, then turn "Confirm email" back on.
 
-### 4. Charting devices (team code + PIN)
-Authentication → **Sign In / Providers** → turn on **"Allow anonymous sign-ins"**. Charting devices (bullpen iPad, a player's phone) use this so they don't need an email account. They can only chart pens after entering your team's code + PIN.
+### 4. Charting devices (charting code)
+Authentication → **Sign In / Providers** → turn on **"Allow anonymous sign-ins"**. Charting devices (bullpen iPad, a player's phone) use this so they don't need an email account. They can only chart pens after entering your team's charting code.
 
 ### 5. First use
 1. Open the app address, **create your coach account**, then **create your team**.
 2. **Roster**: add pitchers (first name required; last name, jersey, throws, grad year).
 3. **Team & coaches → Invite a coach**: enter their email, copy the link, and text/email it to them. They open the link, create an account **with that same email**, and they're on the team.
-4. **Bullpen iPad:** Team & coaches → **Charting devices** → choose a PIN. You get a team code. On the iPad open the app in Safari, **Share → Add to Home Screen**, open it, tap **Chart a pen**, enter the code + PIN. It stays set up (PIN once per device). The same works on a player's phone. Changing the PIN stops new devices; remove old ones from the list. 5 wrong PINs lock entry for 15 minutes.
+4. **Bullpen iPad:** Team & coaches → **Charting devices** → choose a charting code (e.g. `Parkview26`; must be different from every other team's; capitals and spaces don't matter). On the iPad open the app in Safari, **Share → Add to Home Screen**, open it, tap **Chart a pen**, enter the code. It stays set up (once per device). The same works on a player's phone. Changing the code stops new devices; remove old ones from the list. 10 wrong codes in a row lock that device out for 15 minutes.
 
 ### Who can do what
-| | Owner | Coach | Charting device (code + PIN) |
+| | Owner | Coach | Charting device (charting code) |
 |---|---|---|---|
 | Chart pens, undo, fix own pens | ✓ | ✓ | ✓ |
 | See roster and all pens | ✓ | ✓ | ✓ |
 | Edit roster | ✓ | ✓ | |
 | Change pitcher / edit someone else's pen, delete pens | ✓ | ✓ | |
-| Team settings (pitch types, defaults), invites, charting PIN, remove devices | ✓ | | |
+| Team settings (pitch types, defaults), invites, charting code, remove devices | ✓ | | |
 | Pitcher pages (all pens, totals by date range) | ✓ | ✓ | |
 | Share a pitcher's link with him | ✓ | ✓ | |
 
@@ -82,7 +82,7 @@ Roster → tap a pitcher → **Share with player → Create his link** → Copy 
 ## Database
 Supabase project `cypryodxjfxgfhqqcweq` (us-east-1). Migrations applied:
 1. `bullpen_foundation`, 2. `move_team_helpers_private`, 3. `index_created_by_fkeys` (applied 2026-12-02 from an earlier session; their SQL isn't in this repo yet. The live database is the source of truth: `supabase db pull` with the Supabase CLI recreates them)
-4. `20261202171225_bullpen_zone_targets.sql`, 5. `20261202175933_bullpen_charter_role.sql`, 6. `20261202195146_bullpen_player_links.sql`, 7. `20261202233000_bullpen_charter_pin.sql`, 8. `20261203000500_bullpen_team_brand.sql` (in `supabase/migrations/`)
+4. `20261202171225_bullpen_zone_targets.sql`, 5. `20261202175933_bullpen_charter_role.sql`, 6. `20261202195146_bullpen_player_links.sql`, 7. `20261202233000_bullpen_charter_pin.sql`, 8. `20261203000500_bullpen_team_brand.sql`, 9. `20261203014500_bullpen_charter_code.sql` (in `supabase/migrations/`)
 
 `public.bullpen_player_view(link_token)` is intentionally callable without signing in (it's how player links work). It returns only one player's pens for a valid, not-turned-off link; the Supabase security advisor will list it, and that's expected.
 
@@ -93,7 +93,7 @@ Rules for new tables: prefix with the tool name, `team_id` on every row, RLS on,
 node tests/bullpen/geometry.test.mjs                    # zone math matches the database
 node tests/bullpen/importer.test.mjs                    # roster import reads spreadsheets/CSVs
 pip install playwright && playwright install chromium
-python3 tests/bullpen/run_tests.py                       # 106 browser checks: phone + iPad, offline, invites, import, PIN charting, team look, pitcher page, player links
+python3 tests/bullpen/run_tests.py                       # 105 browser checks: phone + iPad, offline, invites, import, code charting, team look, pitcher page, player links
 ```
 The browser tests swap the Supabase library for `tests/bullpen/supabase-mock.js`, a stand-in that follows the same rules as the real database, so they run with no internet.
 

@@ -74,12 +74,12 @@ export async function charterSignIn() {
   if (error) throw error;
   return d.session;
 }
-// -> { ok, team_id } or { ok:false, error:'bad_code'|'bad_pin'|'locked'|'not_signed_in', tries_left, minutes }
-export async function charterJoin(code, pin, label) {
-  return must(await sb.rpc('bullpen_charter_join', { code, pin, device_label: label }));
+// -> { ok, team_id } or { ok:false, error:'bad_code'|'locked'|'not_signed_in', minutes }
+export async function charterJoin(code, label) {
+  return must(await sb.rpc('bullpen_charter_join', { code, device_label: label }));
 }
 export async function charterInfo(teamId) { return must(await sb.rpc('bullpen_charter_info', { team: teamId })); }
-export async function setCharterPin(teamId, pin) { return must(await sb.rpc('bullpen_charter_set_pin', { team: teamId, new_pin: pin })); }
+export async function setCharterCode(teamId, code) { return must(await sb.rpc('bullpen_charter_set_code', { team: teamId, new_code: code })); }
 export async function charterDevices(teamId) {
   return must(await sb.from('bullpen_charter_devices').select('user_id,label,joined_at').eq('team_id', teamId).order('joined_at'));
 }

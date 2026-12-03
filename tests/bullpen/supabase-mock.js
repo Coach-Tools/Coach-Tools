@@ -182,31 +182,37 @@
         if (!db.team_members.some(m => m.team_id === inv.team_id && m.user_id === me.id)) db.team_members.push({ team_id: inv.team_id, user_id: me.id, role: inv.role });
         inv.accepted_at = new Date().toISOString(); store(db); return { data: inv.team_id, error: null };
       }
-      // charting PIN: same rules as bullpen_charter_pin.sql (PIN kept plain here; the real one is hashed)
-      if (name === 'bullpen_charter_set_pin') {
-        if (!me || !isOwner(db, args.team)) return { data: null, error: { message: 'Only the team owner can change the charting PIN' } };
-        if (args.new_pin != null && !/^[0-9]{4,8}$/.test(args.new_pin)) return { data: null, error: { message: 'PIN must be 4 to 8 digits' } };
+      // charting code: same rules as bullpen_charter_code.sql
+      const norm = c => String(c || '').replace(/[^A-Za-z0-9]/g, '').toUpperCase();
+      if (name === 'bullpen_charter_set_code') {
+        if (!me || !isOwner(db, args.team)) return { data: null, error: { message: 'Only the team owner can change the charting code' } };
         let a = db.bullpen_charter_access.find(x => x.team_id === args.team);
-        if (!a) { a = { team_id: args.team, team_code: Array.from({ length: 6 }, () => 'ABCDEFGHJKMNPQRSTUVWXYZ23456789'[Math.floor(Math.random() * 31)]).join(''), failed_count: 0 }; db.bullpen_charter_access.push(a); }
-        Object.assign(a, { pin: args.new_pin, failed_count: 0, locked_until: null, updated_at: new Date().toISOString() });
-        store(db); return { data: a.team_code, error: null };
+        if (args.new_code == null) { if (a) a.enabled = false; store(db); return { data: null, error: null }; }
+        const n = norm(args.new_code);
+        if (!/^[A-Z0-9]{4,30}$/.test(n)) return { data: null, error: { message: 'Use 4 to 30 letters and numbers' } };
+        if (db.bullpen_charter_access.some(x => x.team_code === n && x.team_id !== args.team)) return { data: null, error: { message: 'Another team already uses that code. Add something to it (a number or your town).' } };
+        if (!a) { a = { team_id: args.team }; db.bullpen_charter_access.push(a); }
+        Object.assign(a, { team_code: n, code_display: args.new_code.trim().slice(0, 40), enabled: true, updated_at: new Date().toISOString() });
+        store(db); return { data: a.code_display, error: null };
       }
       if (name === 'bullpen_charter_info') {
         if (!me || !isStaff(db, args.team)) return { data: null, error: null };
         const a = db.bullpen_charter_access.find(x => x.team_id === args.team);
-        return { data: a ? { code: a.team_code, has_pin: a.pin != null, updated_at: a.updated_at } : { code: null, has_pin: false }, error: null };
+        return { data: a ? { code: a.code_display, enabled: !!a.enabled, updated_at: a.updated_at } : { code: null, enabled: false }, error: null };
       }
       if (name === 'bullpen_charter_join') {
         if (!me) return { data: { ok: false, error: 'not_signed_in' }, error: null };
-        const a = db.bullpen_charter_access.find(x => x.team_code === String(args.code || '').replace(/[^A-Za-z0-9]/g, '').toUpperCase());
-        if (!a || a.pin == null) return { data: { ok: false, error: 'bad_code' }, error: null };
-        if (a.locked_until && a.locked_until > Date.now()) return { data: { ok: false, error: 'locked', minutes: Math.ceil((a.locked_until - Date.now()) / 60000) }, error: null };
-        if (args.pin !== a.pin) {
-          a.failed_count += 1;
-          if (a.failed_count >= 5) { a.failed_count = 0; a.locked_until = Date.now() + 15 * 60000; store(db); return { data: { ok: false, error: 'locked', minutes: 15 }, error: null }; }
-          store(db); return { data: { ok: false, error: 'bad_pin', tries_left: 5 - a.failed_count }, error: null };
+        db.bullpen_charter_attempts = db.bullpen_charter_attempts || [];
+        let tr = db.bullpen_charter_attempts.find(x => x.user_id === me.id);
+        if (tr && tr.locked_until && tr.locked_until > Date.now()) return { data: { ok: false, error: 'locked', minutes: Math.ceil((tr.locked_until - Date.now()) / 60000) }, error: null };
+        const a = db.bullpen_charter_access.find(x => x.enabled && x.team_code === norm(args.code));
+        if (!a) {
+          if (!tr) { tr = { user_id: me.id, failed_count: 0 }; db.bullpen_charter_attempts.push(tr); }
+          tr.failed_count += 1;
+          if (tr.failed_count >= 10) { tr.failed_count = 0; tr.locked_until = Date.now() + 15 * 60000; store(db); return { data: { ok: false, error: 'locked', minutes: 15 }, error: null }; }
+          store(db); return { data: { ok: false, error: 'bad_code' }, error: null };
         }
-        a.failed_count = 0; a.locked_until = null;
+        db.bullpen_charter_attempts = db.bullpen_charter_attempts.filter(x => x.user_id !== me.id);
         let m = db.team_members.find(x => x.team_id === a.team_id && x.user_id === me.id);
         if (!m) { m = { team_id: a.team_id, user_id: me.id, role: 'charter' }; db.team_members.push(m); }
         if (m.role === 'charter') {

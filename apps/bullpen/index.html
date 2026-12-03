@@ -32,17 +32,16 @@
     <button class="linkbtn" id="lReset" type="button">Forgot password?</button>
     <p class="note" id="lNote">Only coaches sign in. Your team's data is private to your team.</p>
   </div>
-  <div class="card login chartcard" id="lChartCard"><b>Charting in the bullpen?</b><span>Use the team code and PIN from your coach. No account needed.</span>
+  <div class="card login chartcard" id="lChartCard"><b>Charting in the bullpen?</b><span>Use your team's charting code from your coach. No account needed.</span>
     <button type="button" id="lChart">Chart a pen</button></div>
 </section>
 
 <section id="vPin" class="hide">
   <div class="card login">
     <h2>Set up this device for charting</h2>
-    <p class="note" style="margin-top:0">Ask your coach for the team code and PIN. You only enter them once on this device.</p>
+    <p class="note" style="margin-top:0">Ask your coach for the team's charting code. You only enter it once on this device.</p>
     <form id="kForm" novalidate>
-      <label for="kCode">Team code</label><input id="kCode" autocomplete="off" autocapitalize="characters" spellcheck="false" maxlength="10" placeholder="e.g. K7PQ4M">
-      <label for="kPin">PIN</label><input id="kPin" type="password" inputmode="numeric" autocomplete="off" maxlength="8">
+      <label for="kCode">Charting code</label><input id="kCode" autocomplete="off" autocapitalize="off" spellcheck="false" maxlength="40" placeholder="e.g. Parkview26">
       <label for="kName">Name this device <small class="opt">(optional)</small></label><input id="kName" autocomplete="off" maxlength="40" placeholder="e.g. Bullpen iPad">
       <button class="go" id="kGo" type="submit" style="margin-top:14px">Start charting</button>
     </form>
@@ -135,11 +134,11 @@
   <div class="nav2"><button data-home>‹ Back</button></div>
   <div class="card"><h2 id="tmName"></h2><p class="note" id="tmInfo" style="margin-top:0"></p></div>
   <div class="card hide" id="pinCard"><h2>Charting devices</h2>
-    <p class="note" style="margin-top:0">For the bullpen iPad or a player's phone: on the sign-in screen they tap <b>Chart a pen</b> and enter the team code and PIN. Charting devices can chart pens and fix their own pens only (no roster, no deleting, no settings).</p>
+    <p class="note" style="margin-top:0">For the bullpen iPad or a player's phone: on the sign-in screen they tap <b>Chart a pen</b> and enter your charting code. Charting devices can chart pens and fix their own pens only (no roster, no deleting, no settings).</p>
     <div id="pinInfo"></div>
-    <form id="pinForm" novalidate class="hide"><label for="pinNew" id="pinLabel">Choose a PIN (4–8 digits)</label>
-      <div class="pinrow"><input id="pinNew" type="password" inputmode="numeric" autocomplete="new-password" maxlength="8"><button type="submit" id="pinSave">Set PIN</button></div>
-      <p class="note" style="margin:6px 0 0">Changing the PIN doesn't sign out devices already set up. Remove them below.</p>
+    <form id="pinForm" novalidate class="hide"><label for="pinNew" id="pinLabel">Choose a charting code</label>
+      <div class="pinrow"><input id="pinNew" autocomplete="off" autocapitalize="off" spellcheck="false" maxlength="40" placeholder="e.g. Parkview26"><button type="submit" id="pinSave">Save code</button></div>
+      <p class="note" style="margin:6px 0 0">4–30 letters and numbers; capitals and spaces don't matter. Changing it doesn't sign out devices already set up. Remove them below.</p>
     </form>
     <p class="err" id="pinErr" role="alert"></p>
     <div id="pinDevs"></div>
