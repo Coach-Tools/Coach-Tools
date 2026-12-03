@@ -72,7 +72,7 @@ Roster › **Import players**. Copy the rows from a spreadsheet (with the header
 Team & coaches → **Team look** (owner): pick a top bar color and a button color, and upload a logo (it's shrunk on the device to a small picture). Text color flips to dark automatically on light team colors. It shows in the app, on charting devices (even on their sign-in screen) and on player link pages. "Back to the default colors" restores navy + orange.
 
 ### Sharing pens with players
-Roster → tap a pitcher → **Share with player → Create his link** → Copy and text it to him. The link (`/player.html?p=…`) shows **only his pens**, read-only, with no login, and updates as new pens are charted. Anyone who has the link can see that pitcher's pens; **Turn off link** stops it right away, and you can make a new one.
+Roster → tap a pitcher → **Share with player → Create his link** → Copy and text it to him. The link (`/player.html?p=…`) shows **only his pens and their notes**, read-only, with no login, and updates as new pens are charted. Anyone who has the link can see that pitcher's pens; **Turn off link** stops it right away, and you can make a new one.
 
 ## How it works
 - **Offline first.** Every pitch is saved on the device the moment it's logged. Pens upload when the device is online (automatically, and right away when a pen ends). The home screen shows "All synced" or how many pens are waiting. Records get their ids on the device, so a half-finished upload just finishes later, never duplicates.
@@ -82,7 +82,7 @@ Roster → tap a pitcher → **Share with player → Create his link** → Copy 
 ## Database
 Supabase project `cypryodxjfxgfhqqcweq` (us-east-1). Migrations applied:
 1. `bullpen_foundation`, 2. `move_team_helpers_private`, 3. `index_created_by_fkeys` (applied 2026-12-02 from an earlier session; their SQL isn't in this repo yet. The live database is the source of truth: `supabase db pull` with the Supabase CLI recreates them)
-4. `20261202171225_bullpen_zone_targets.sql`, 5. `20261202175933_bullpen_charter_role.sql`, 6. `20261202195146_bullpen_player_links.sql`, 7. `20261202233000_bullpen_charter_pin.sql`, 8. `20261203000500_bullpen_team_brand.sql`, 9. `20261203014500_bullpen_charter_code.sql` (in `supabase/migrations/`)
+4. `20261202171225_bullpen_zone_targets.sql`, 5. `20261202175933_bullpen_charter_role.sql`, 6. `20261202195146_bullpen_player_links.sql`, 7. `20261202233000_bullpen_charter_pin.sql`, 8. `20261203000500_bullpen_team_brand.sql`, 9. `20261203014500_bullpen_charter_code.sql`, 10. `20261203220000_bullpen_player_notes.sql` (in `supabase/migrations/`)
 
 `public.bullpen_player_view(link_token)` is intentionally callable without signing in (it's how player links work). It returns only one player's pens for a valid, not-turned-off link; the Supabase security advisor will list it, and that's expected.
 
@@ -93,7 +93,7 @@ Rules for new tables: prefix with the tool name, `team_id` on every row, RLS on,
 node tests/bullpen/geometry.test.mjs                    # zone math matches the database
 node tests/bullpen/importer.test.mjs                    # roster import reads spreadsheets/CSVs
 pip install playwright && playwright install chromium
-python3 tests/bullpen/run_tests.py                       # 105 browser checks: phone + iPad, offline, invites, import, code charting, team look, pitcher page, player links
+python3 tests/bullpen/run_tests.py                       # 120 browser checks: phone + iPad, offline, invites, import, code charting, team look, pitcher page, player links
 ```
 The browser tests swap the Supabase library for `tests/bullpen/supabase-mock.js`, a stand-in that follows the same rules as the real database, so they run with no internet.
 

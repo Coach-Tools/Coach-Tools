@@ -55,7 +55,7 @@ const TEMPLATE = `
 <div class="sheet hide" id="nSheet" role="dialog" aria-modal="true" aria-labelledby="nH">
   <div class="sheetin"><h2 id="nH">Pen notes</h2><p class="note" id="nWho" style="margin:0 0 8px"></p>
   <label for="nText" class="vh">Notes</label><textarea id="nText" rows="6" maxlength="2000" placeholder="What you worked on, cues, how it felt, what to work on next…"></textarea>
-  <p class="note" style="margin:6px 0 10px">Coaches see these. They don't show on the player's link.</p>
+  <p class="note" style="margin:6px 0 10px">The player sees these on his link, so write them to him.</p>
   <div class="bar"><button class="go" id="nSave" type="button">Save notes</button><button id="nX" type="button">Cancel</button></div></div>
 </div>
 <div class="sheet hide" id="sheet" role="dialog" aria-modal="true" aria-labelledby="shH">

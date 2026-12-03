@@ -170,7 +170,7 @@
         const pick = (o, ks) => Object.fromEntries(ks.map(k => [k, o[k] ?? null]));
         const sessions = db.bullpen_sessions.filter(s => s.player_id === l.player_id && s.team_id === l.team_id)
           .sort((a, b) => (b.session_date + b.created_at).localeCompare(a.session_date + a.created_at))
-          .map(s => ({ ...pick(s, ['id', 'session_date', 'pen_type', 'velo_enabled', 'intended_enabled', 'target_mode', 'velo_source', 'created_at']),
+          .map(s => ({ ...pick(s, ['id', 'session_date', 'pen_type', 'velo_enabled', 'intended_enabled', 'target_mode', 'velo_source', 'created_at', 'notes']),
             pitches: db.bullpen_pitches.filter(x => x.session_id === s.id).sort((a, b) => a.seq - b.seq)
               .map(x => pick(x, ['id', 'seq', 'pitch_type', 'intended_x', 'intended_y', 'intended_x_min', 'intended_x_max', 'intended_y_min', 'intended_y_max', 'actual_x', 'actual_y', 'velo', 'result'])) }));
         return { data: { team: { name: t.name, pitch_types: (t.settings || {}).pitch_types || null, brand: (t.settings || {}).brand || null }, player: pick(p, ['id', 'first_name', 'last_name', 'jersey', 'throws', 'grad_year']), sessions }, error: null };
