@@ -9,7 +9,9 @@ import {
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
 // drawing space: inches -> SVG units
-const S = 12.5, YMIN = 12, W = 350, H = 440, X0 = 175;
+// Drawing area: 24" either side of the plate's middle (15.5" past each edge), ground (0") up to 60" (18" above the zone),
+// so an 18" miss still lands on the picture. Stored positions don't depend on this: only the drawing scale.
+const W = 350, S = W / 48, YMIN = 0, H = Math.round(60 * S), X0 = W / 2;
 const toPx = (p, v) => [X0 + p.x * S * (v === 'pitcher' ? -1 : 1), H - (p.y - YMIN) * S];
 const fromPx = (px, py, v) => ({ x: +((px - X0) / S * (v === 'pitcher' ? -1 : 1)).toFixed(1), y: +((H - py) / S + YMIN).toFixed(1) });
 
@@ -100,9 +102,10 @@ export function createBullpen(deps) {
     let g = `<rect class="bgz" x="1" y="1" width="${W - 2}" height="${H - 2}" rx="12"/><rect class="sh" x="${sl}" y="${stp}" width="${sr - sl}" height="${sb - stp}"/>`;
     for (let i = 0; i < 3; i++) for (let j = 0; j < 3; j++) g += `<rect class="zb" x="${zl + i * w / 3}" y="${zt + j * h / 3}" width="${w / 3}" height="${h / 3}"/>`;
     g += `<rect class="zo" x="${zl}" y="${zt}" width="${w}" height="${h}"/>`;
-    g += v === 'pitcher' ? `<polygon class="pl" points="${zl},432 ${zr},432 ${zr},421 ${X0},409 ${zl},421"/>` : `<polygon class="pl" points="${zl},409 ${zr},409 ${zr},420 ${X0},432 ${zl},420"/>`;
+    const pt = H - 26, pm = H - 15, pb = H - 4;   // home plate at the bottom (ground level)
+    g += v === 'pitcher' ? `<polygon class="pl" points="${zl},${pb} ${zr},${pb} ${zr},${pm} ${X0},${pt} ${zl},${pm}"/>` : `<polygon class="pl" points="${zl},${pt} ${zr},${pt} ${zr},${pm} ${X0},${pb} ${zl},${pm}"/>`;
     const L = v === 'pitcher' ? '1B side' : '3B side', R = v === 'pitcher' ? '3B side' : '1B side';
-    return g + `<text class="lb" x="6" y="434" style="font-size:13px">${L}</text><text class="lb" x="${W - 6}" y="434" text-anchor="end" style="font-size:13px">${R}</text><text class="lb" x="8" y="20">${v === 'pitcher' ? "Pitcher's view" : "Catcher's view"}</text>`;
+    return g + `<text class="lb" x="6" y="${H - 6}" style="font-size:13px">${L}</text><text class="lb" x="${W - 6}" y="${H - 6}" text-anchor="end" style="font-size:13px">${R}</text><text class="lb" x="8" y="20">${v === 'pitcher' ? "Pitcher's view" : "Catcher's view"}</text>`;
   }
   function zoneTarget(t, v) {
     const yTop = YMIN + H / S;
@@ -123,7 +126,7 @@ export function createBullpen(deps) {
       if (opt.targets) g += `<circle class="tg" cx="${tx}" cy="${ty}" r="10" opacity=".5"/>`;
     }
     g += `<g class="${opt.fresh ? 'new' : ''}"><circle cx="${ax}" cy="${ay}" r="${r}" fill="${c}" opacity="${opt.op ?? .92}" stroke="#fff" stroke-width="${opt.ring || 1.5}"/>`;
-    if (opt.num) g += `<text x="${ax}" y="${ay + 6}" text-anchor="middle" fill="#fff" opacity="${opt.op ? Math.min(1, opt.op + .3) : 1}" style="font:700 17px Barlow,sans-serif">${p.seq}</text>`;
+    if (opt.num) g += `<text x="${ax}" y="${ay + r * 0.42}" text-anchor="middle" fill="#fff" opacity="${opt.op ? Math.min(1, opt.op + .3) : 1}" style="font:700 ${Math.round(r * 1.15)}px Barlow,sans-serif">${p.seq}</text>`;
     return g + '</g>';
   }
   function target(t, v) {

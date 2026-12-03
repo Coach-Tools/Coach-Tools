@@ -29,7 +29,7 @@ def setup(ctx):
 
 def inch(page, x, y, svg='#zone'):
     # inches -> screen point on the charting SVG (catcher's view)
-    return page.evaluate(f"""(()=>{{const s=document.querySelector('{svg}'),pt=s.createSVGPoint();pt.x={175 + x * 12.5};pt.y={440 - (y - 12) * 12.5};const r=pt.matrixTransform(s.getScreenCTM());return [r.x,r.y]}})()""")
+    return page.evaluate(f"""(()=>{{const s=document.querySelector('{svg}'),pt=s.createSVGPoint();pt.x={175 + x * 350 / 48};pt.y={round(60 * 350 / 48) - y * 350 / 48};const r=pt.matrixTransform(s.getScreenCTM());return [r.x,r.y]}})()""")
 
 def tap(page, x, y): page.mouse.click(*inch(page, x, y))
 
