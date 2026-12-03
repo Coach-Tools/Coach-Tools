@@ -293,20 +293,20 @@ function mountModule() {
 }
 
 // ---------------- home
-let view = 'catcher', src = 'Radar gun', tmode = 'zone';
+let view = 'catcher', tmode = 'zone';
 async function defaults() {
   const d = (await kv.get('defaults:' + st.team.id)) || {};
   const t = st.team.settings || {};
   return {
     intended_enabled: d.intended_enabled ?? t.intended_enabled ?? true, target_mode: d.target_mode ?? t.target_mode ?? 'zone',
-    velo_enabled: d.velo_enabled ?? t.velo_enabled ?? true, velo_source: d.velo_source ?? t.velo_source ?? 'Radar gun', chart_view: d.chart_view ?? t.chart_view ?? 'catcher',
+    velo_enabled: d.velo_enabled ?? t.velo_enabled ?? true, chart_view: d.chart_view ?? t.chart_view ?? 'catcher',
   };
 }
 async function renderHome() {
   show('vHome');
   refreshHome();
   const d = await defaults();
-  $('oT').checked = d.intended_enabled; $('oV').checked = d.velo_enabled; view = d.chart_view; src = d.velo_source; tmode = d.target_mode; setSeg();
+  $('oT').checked = d.intended_enabled; $('oV').checked = d.velo_enabled; view = d.chart_view; tmode = d.target_mode; setSeg();
   $('oDRow').classList.toggle('hide', st.role !== 'owner'); $('oD').checked = false;
   $('toRoster').classList.toggle('hide', !isStaff()); $('toRoster2').classList.toggle('hide', !isStaff());
   $('noPlayersMsg').textContent = isStaff() ? 'Add your pitchers to the roster first.' : 'No pitchers yet. Ask a coach to add them to the roster.';
@@ -340,24 +340,22 @@ function startLabel() { const p = player($('pSel').value); $('start').textConten
 $('pSel').onchange = startLabel;
 function setSeg() {
   for (const b of $('oView').children) b.setAttribute('aria-pressed', b.dataset.v === view);
-  for (const b of $('oSrc').children) b.setAttribute('aria-pressed', b.dataset.s === src);
   for (const b of $('oTm').children) b.setAttribute('aria-pressed', b.dataset.m === tmode);
-  $('srcRow').classList.toggle('hide', !$('oV').checked); $('tmRow').classList.toggle('hide', !$('oT').checked);
+  $('tmRow').classList.toggle('hide', !$('oT').checked);
 }
 $('oTm').onclick = e => { if (e.target.dataset.m) { tmode = e.target.dataset.m; setSeg(); } };
-$('oSrc').onclick = e => { if (e.target.dataset.s) { src = e.target.dataset.s; setSeg(); } };
 $('oView').onclick = e => { if (e.target.dataset.v) { view = e.target.dataset.v; setSeg(); } };
 $('oT').onchange = setSeg; $('oV').onchange = setSeg;
 $('start').onclick = async () => {
   const pid = $('pSel').value; if (!player(pid)) return;
-  const o = { intended_enabled: $('oT').checked, target_mode: tmode, velo_enabled: $('oV').checked, velo_source: src, chart_view: view };
+  const o = { intended_enabled: $('oT').checked, target_mode: tmode, velo_enabled: $('oV').checked, chart_view: view };
   await kv.set('defaults:' + st.team.id, o);
   if ($('oD').checked && st.role === 'owner') {
     st.team.settings = { ...(st.team.settings || {}), ...o }; st.team._dirty = true; st.team._rev = (st.team._rev || 0) + 1; await save.team(st.team);
   }
   const s = {
     id: crypto.randomUUID(), team_id: st.team.id, player_id: pid, session_date: today(), pen_type: $('penType').value,
-    velo_enabled: o.velo_enabled, intended_enabled: o.intended_enabled, target_mode: o.target_mode, velo_source: o.velo_enabled ? o.velo_source : null, notes: null,
+    velo_enabled: o.velo_enabled, intended_enabled: o.intended_enabled, target_mode: o.target_mode, velo_source: null, notes: null,
     _pitches: [], _deleted: [], _done: false, _view: view, _t: new Date().toISOString(),
   };
   await saveSession(s); module.startChart(s);

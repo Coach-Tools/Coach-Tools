@@ -325,7 +325,7 @@ export function createBullpen(deps) {
     deps.setHeader({ titleHtml: 'Pen summary', metaHtml: '<button class="hbtn" id="hDone">Done</button>', done: sumBack || deps.exit });
     $('sTitle').textContent = pname(pl);
     $('sSub').textContent = [new Date(s.session_date + 'T12:00').toLocaleDateString(), pl.throws ? pl.throws + 'HP' : '', s.pen_type !== 'Bullpen' ? s.pen_type : '',
-      s.velo_enabled ? s.velo_source : '', s.intended_enabled ? (zoneMode ? 'Zone targets' : 'Spot targets') : ''].filter(Boolean).join(' · ');
+      s.intended_enabled ? (zoneMode ? 'Zone targets' : 'Spot targets') : ''].filter(Boolean).join(' · ');
     const cells = [[k.n, 'Pitches'], [k.sp + '%', 'Strike %']];
     if (s.velo_enabled && k.top) cells.push([k.top, 'Top velo']);
     if (s.intended_enabled && k.miss) cells.push([k.miss + '"', 'Avg miss'], [k.on, zoneMode ? 'Hit %' : 'On spot']);
@@ -348,8 +348,8 @@ export function createBullpen(deps) {
     const rows = (s._pitches || []).slice().sort((a, b) => a.seq - b.seq);
     const q = v => { v = String(v ?? ''); return /[",\n]/.test(v) ? '"' + v.replace(/"/g, '""') + '"' : v; };
     const cols = ['seq', 'pitch_type', 'intended_x', 'intended_y', 'intended_x_min', 'intended_x_max', 'intended_y_min', 'intended_y_max', 'actual_x', 'actual_y', 'velo', 'result', 'result_overridden'];
-    const csv = ['date,pitcher,jersey,throws,pen_type,velo_source,' + cols.join(',')]
-      .concat(rows.map(r => [s.session_date, [pl.first_name, pl.last_name].filter(Boolean).join(' '), pl.jersey, pl.throws, s.pen_type, s.velo_enabled ? s.velo_source : '', ...cols.map(c => r[c])].map(q).join(','))).join('\n');
+    const csv = ['date,pitcher,jersey,throws,pen_type,' + cols.join(',')]
+      .concat(rows.map(r => [s.session_date, [pl.first_name, pl.last_name].filter(Boolean).join(' '), pl.jersey, pl.throws, s.pen_type, ...cols.map(c => r[c])].map(q).join(','))).join('\n');
     try { await navigator.clipboard.writeText(csv); $('copied').textContent = 'Copied. Paste into a sheet. Locations are zone coordinates (0–1 = inside the zone).'; }
     catch (e) { $('copied').textContent = 'Copy was blocked on this device.'; }
   };
