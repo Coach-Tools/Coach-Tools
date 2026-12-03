@@ -17,7 +17,7 @@ const fromPx = (px, py, v) => ({ x: +((px - X0) / S * (v === 'pitcher' ? -1 : 1)
 
 const TEMPLATE = `
 <section id="vChart" class="hide">
-  <div class="prompt"><b id="pr"></b><button class="sm" id="end">End pen</button></div>
+  <div class="prompt"><b id="pr"></b><span class="pbtns"><button class="sm" id="notesBtn">Notes</button><button class="sm" id="end">End pen</button></span></div>
   <div class="fig"><svg id="zone" viewBox="0 0 ${W} ${H}" preserveAspectRatio="xMinYMid meet" role="img" aria-label="Strike zone, tap to mark"></svg>
     <div class="miss hide" id="miss"></div></div>
   <div class="ctl">
@@ -29,7 +29,8 @@ const TEMPLATE = `
 </section>
 <section id="vSum" class="hide">
   <div class="card sumcard"><div class="sname"><h2 id="sTitle"></h2><button class="sm" id="sWho" aria-label="Wrong pitcher? Change">Change</button></div>
-    <p class="note" id="sSub" style="margin:2px 0 10px"></p><div class="stats one" id="sStats"></div></div>
+    <p class="note" id="sSub" style="margin:2px 0 10px"></p><div class="stats one" id="sStats"></div>
+    <div class="pnotes hide" id="sNotes"><div class="pnh"><b>Notes</b><button class="linkbtn" type="button" id="sNotesEdit">Add notes</button></div><p id="sNotesTx"></p></div></div>
   <div class="chips" id="sF" style="margin-bottom:10px"></div>
   <div class="fig"><svg id="sZone" viewBox="0 0 ${W} ${H}" role="img" aria-label="All pitches in this pen"></svg></div>
   <div class="card" style="margin-top:14px"><div class="scroll"><table id="sTab"></table></div>
@@ -51,6 +52,12 @@ const TEMPLATE = `
   <div class="card" style="margin-top:14px"><h2>By pitch type</h2><div class="scroll"><table id="anTab"></table></div><p class="note" id="anNote"></p></div>
   <div class="card"><h2>Pens</h2><div class="list" id="anPens"></div></div>
 </section>
+<div class="sheet hide" id="nSheet" role="dialog" aria-modal="true" aria-labelledby="nH">
+  <div class="sheetin"><h2 id="nH">Pen notes</h2><p class="note" id="nWho" style="margin:0 0 8px"></p>
+  <label for="nText" class="vh">Notes</label><textarea id="nText" rows="6" maxlength="2000" placeholder="What you worked on, cues, how it felt, what to work on next…"></textarea>
+  <p class="note" style="margin:6px 0 10px">Coaches see these. They don't show on the player's link.</p>
+  <div class="bar"><button class="go" id="nSave" type="button">Save notes</button><button id="nX" type="button">Cancel</button></div></div>
+</div>
 <div class="sheet hide" id="sheet" role="dialog" aria-modal="true" aria-labelledby="shH">
   <div class="sheetin"><h2 id="shH">Who is pitching?</h2><p class="note" id="shN" style="margin:0 0 10px"></p>
   <div class="list" id="shL"></div><button id="shX" style="width:100%">Cancel</button></div>
@@ -171,7 +178,7 @@ export function createBullpen(deps) {
     cur = s; pitches = (s._pitches || []).map(rowToPitch).sort((a, b) => a.seq - b.seq);
     draft = newDraft(); vBase = null; COL = colors();
     $('veloRow').classList.toggle('hide', !s.velo_enabled);
-    drawTypes(); $('addRow').classList.add('hide'); justLogged = false;
+    drawTypes(); $('addRow').classList.add('hide'); justLogged = false; notesLabel();
     deps.show('vChart'); renderChart();
   }
   function drawTypes() {
@@ -310,6 +317,27 @@ export function createBullpen(deps) {
   $('sheet').onclick = e => { if (e.target.id === 'sheet') $('sheet').classList.add('hide'); };
   $('sWho').onclick = () => pickPitcher(sumSess, renderSum);
 
+  // ---------- pen notes (charting screen + summary). Not in the player link.
+  let notesFor = null, notesAfter = null;
+  function openNotes(sess, after) {
+    notesFor = sess; notesAfter = after;
+    $('nWho').textContent = pname(deps.player(sess.player_id) || {}) + ' · ' + new Date(sess.session_date + 'T12:00').toLocaleDateString();
+    $('nText').value = sess.notes || '';
+    $('nSheet').classList.remove('hide'); $('nText').focus();
+  }
+  const closeNotes = () => { $('nSheet').classList.add('hide'); notesFor = null; };
+  $('nX').onclick = closeNotes;
+  $('nSheet').onclick = e => { if (e.target.id === 'nSheet') closeNotes(); };
+  $('nSave').onclick = () => {
+    const s = notesFor; if (!s) return;
+    s.notes = $('nText').value.trim() || null;
+    if (s === cur) persist(); else deps.save(s);
+    const after = notesAfter; closeNotes(); after && after();
+  };
+  const notesLabel = () => { $('notesBtn').textContent = cur && cur.notes ? 'Notes ✓' : 'Notes'; };
+  $('notesBtn').onclick = () => cur && openNotes(cur, notesLabel);
+  $('sNotesEdit').onclick = () => openNotes(sumSess, renderSum);
+
   // ---------- summary
   let sumBack = null;
   function openSummary(s, opts = {}) {
@@ -332,6 +360,10 @@ export function createBullpen(deps) {
     const cells = [[k.n, 'Pitches'], [k.sp + '%', 'Strike %']];
     if (s.velo_enabled && k.top) cells.push([k.top, 'Top velo']);
     if (s.intended_enabled && k.miss) cells.push([k.miss + '"', 'Avg miss'], [k.on, zoneMode ? 'Hit %' : 'On spot']);
+    const canNote = deps.canEdit(s);
+    $('sNotes').classList.toggle('hide', !s.notes && !canNote);
+    $('sNotesTx').textContent = s.notes || ''; $('sNotesTx').classList.toggle('hide', !s.notes);
+    $('sNotesEdit').textContent = s.notes ? 'Edit' : 'Add notes'; $('sNotesEdit').classList.toggle('hide', !canNote);
     $('sNote').textContent = !s.intended_enabled ? '' : zoneMode ? 'Hit = pitch landed in the target zone. Miss = inches outside the target zone (0 for a hit).' : 'Miss = inches from target to where the pitch ended up. On spot = within 6 in.';
     $('sStats').innerHTML = cells.map(([b, l]) => `<div><b>${esc(b)}</b>${l}</div>`).join('');
     for (const b of $('sF').children) { const on = (b.dataset.f === 'All' && !sumF) || b.dataset.f === sumF; b.setAttribute('aria-pressed', on); b.style.background = on ? (COL[b.dataset.f] || 'var(--ink)') : ''; b.style.color = on ? (COL[b.dataset.f] ? '#fff' : 'var(--bg)') : ''; }
@@ -448,7 +480,7 @@ export function createBullpen(deps) {
     $('anPens').innerHTML = pens.length ? pens.map(s => {
       const q = penStats(s).k;
       const bits = [`${q.n} P`, `${q.sp}% K`, q.on ? q.on + ' tgt' : '', q.top ? 'top ' + q.top : ''].filter(Boolean).join(' · ');
-      return `<button data-s="${esc(s.id)}"><span>${esc(new Date(s.session_date + 'T12:00').toLocaleDateString([], { month: 'short', day: 'numeric', year: 'numeric' }))}${s.pen_type && s.pen_type !== 'Bullpen' ? ' · ' + esc(s.pen_type) : ''}${s._dirty ? ' <span class="pill wait">not uploaded</span>' : ''}</span><span>${esc(bits)}</span></button>`;
+      return `<button data-s="${esc(s.id)}"><span>${esc(new Date(s.session_date + 'T12:00').toLocaleDateString([], { month: 'short', day: 'numeric', year: 'numeric' }))}${s.pen_type && s.pen_type !== 'Bullpen' ? ' · ' + esc(s.pen_type) : ''}${s._dirty ? ' <span class="pill wait">not uploaded</span>' : ''}</span><span>${esc(bits)}</span>${s.notes ? `<small class="pnote">${esc(s.notes.split('\n')[0].slice(0, 90))}</small>` : ''}</button>`;
     }).join('') : '<p class="note">No pens in this date range.</p>';
     for (const b of $('anPens').querySelectorAll('button')) b.onclick = () => openSummary(deps.sessions().find(s => s.id === b.dataset.s), { back: () => openPitcher(anId) });
   }

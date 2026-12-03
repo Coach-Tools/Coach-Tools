@@ -29,7 +29,7 @@ button:focus-visible,input:focus-visible,select:focus-visible{outline:3px solid 
 .prompt{display:flex;justify-content:space-between;align-items:baseline;gap:8px;margin:2px 0 8px}
 .prompt b{font-size:19px}.prompt span{color:var(--mute);font-size:14px}
 .fig{position:relative;width:100%;aspect-ratio:350/440;max-height:62vh;margin:0 auto}
-.fig svg{position:absolute;inset:0;width:100%;height:100%;touch-action:none;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
+.fig svg{position:absolute;inset:0;width:100%;height:100%;touch-action:pan-x pan-y pinch-zoom;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
 .bgz{fill:var(--zone);stroke:var(--line);stroke-width:1.5}
 body.charting{height:100dvh;display:flex;flex-direction:column;overflow:hidden}
 body.charting header{background:var(--clay);color:var(--on-clay,#fff);padding:max(8px,env(safe-area-inset-top)) max(4vw,14px) 8px}
@@ -82,7 +82,7 @@ body.charting main{flex:1;min-height:0;display:flex;flex-direction:column;paddin
 .hbtn{background:#fff;color:var(--grass-ink,var(--grass));border:0;min-height:40px;padding:6px 18px;font-weight:700;font-size:16px}
 #vSum .fig{max-height:50vh;aspect-ratio:350/440}
 /* summary zone is view-only: let a swipe that starts on it scroll the page */
-#vSum .fig svg{touch-action:pan-x pan-y pinch-zoom}.stats div{font-size:13px;color:var(--mute)}.stats b{display:block;font:700 28px "Barlow Condensed",sans-serif;color:var(--ink)}
+#vChart .fig svg{touch-action:none}.stats div{font-size:13px;color:var(--mute)}.stats b{display:block;font:700 28px "Barlow Condensed",sans-serif;color:var(--ink)}
 table{width:100%;border-collapse:collapse;font-size:15px}th,td{padding:8px 6px;border-bottom:1px solid var(--line);text-align:right;white-space:nowrap}th:first-child,td:first-child{text-align:left}
 th{font-size:13px;color:var(--mute);font-weight:600}
 .scroll{overflow-x:auto}.list button{display:flex;justify-content:space-between;width:100%;text-align:left;margin-bottom:6px;font-weight:500}
@@ -186,3 +186,11 @@ input[type=color]{padding:3px;height:44px;cursor:pointer}
 .inst-now{width:100%;margin:10px 0}
 .inst-close{margin-top:6px}
 @media (min-width:700px){.inst-back{align-items:center}.inst-sheet{border-radius:20px}}
+/* pen notes */
+.vh{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+.pbtns{display:flex;gap:8px;flex:none}
+.pnotes{margin-top:10px;padding-top:10px;border-top:1px solid var(--line)}
+.pnh{display:flex;justify-content:space-between;align-items:center;gap:10px}.pnh .linkbtn{min-height:36px}
+#sNotesTx{margin:4px 0 0;white-space:pre-wrap;line-height:1.45}
+.list button{flex-wrap:wrap}.pnote{flex-basis:100%;color:var(--mute);font-weight:400;font-size:13px;text-align:left;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#nText{font:16px/1.45 Barlow,system-ui,sans-serif;white-space:pre-wrap}
