@@ -20,6 +20,6 @@ Requirements live in the claude.ai project "Parkview Team Hub": `claude/bullpen-
 - Default look (navy `#1f4f8f` + orange `#c2562b`): no green (Parkview's rival color). Exception: selected target zones are light green. Teams can set their own colors + logo in `teams.settings.brand` (`js/brand.js`: colors become `--grass`/`--clay` with `--on-*` text colors picked for contrast and `--*-ink` for text use; logo is a ≤150 KB data URL, re-encoded on the device, DB check `teams_brand_logo_size`). Use `var(--grass-ink, var(--grass))` when a team color is used as text.
 
 ## Before pushing
-- `node tests/bullpen/geometry.test.mjs`, `node tests/bullpen/importer.test.mjs` and `python3 tests/bullpen/run_tests.py` must pass.
+- `node tests/bullpen/geometry.test.mjs`, `node tests/bullpen/importer.test.mjs`, `node tests/bullpen/export.test.mjs` and `python3 tests/bullpen/run_tests.py` must pass.
 - If you add files the app needs offline, add them to `SHELL` in `sw.js` and bump `VERSION`.
 - Never commit secrets: only the public anon key belongs in `config.js`. No real names or emails in tests or docs.

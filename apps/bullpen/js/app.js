@@ -16,10 +16,11 @@ const today = () => { const d = new Date(); return `${d.getFullYear()}-${String(
 const pname = p => p ? [p.jersey ? '#' + p.jersey : '', p.first_name, p.last_name].filter(Boolean).join(' ') : 'Unknown pitcher';
 
 const st = { user: null, team: null, role: null, players: [], sessions: new Map(), deletedSessions: [], extraTypes: [] };
-let module = null, histLimit = 25;
+let module = null, rosterEdit = false;
+const HIST_N = 5;
 
 // ---------------- views + header
-const VIEWS = ['vBoot', 'vLogin', 'vTeamNew', 'vHome', 'vRoster', 'vTeam', 'vChart', 'vSum', 'vPitcher', 'vImport', 'vPin', 'vAdmin'];
+const VIEWS = ['vBoot', 'vLogin', 'vTeamNew', 'vHome', 'vRoster', 'vTeam', 'vChart', 'vSum', 'vPitcher', 'vImport', 'vPin', 'vAdmin', 'vPens'];
 function show(id) {
   for (const v of VIEWS) $(v)?.classList.toggle('hide', v !== id);
   document.body.classList.toggle('charting', id === 'vChart');
@@ -283,7 +284,8 @@ function mountModule() {
     root: $('main'), show, setHeader, player, players: activePlayers, pitchTypes, addPitchType,
     save: saveSession, remove: removeSession, exit: renderHome, canEdit: canEditPen, canDelete: canDeletePen,
     sessions: () => [...st.sessions.values()], isStaff,
-    editPlayer: id => { editing = id; renderRoster(); }, back: () => { editing = null; renderRoster(); },
+    editPlayer: id => { editing = id; renderRoster(); $('rEditCard').scrollIntoView?.({ block: 'start' }); }, back: () => { editing = null; renderRoster(); },
+    allPlayers: () => st.players, teamInfo: () => ({ name: st.team?.name, logo: st.team?.settings?.brand?.logo || null }),
     share: {
       get: pid => getPlayerLink(pid),
       create: pid => createPlayerLink(st.team.id, pid),
@@ -313,7 +315,7 @@ async function renderHome() {
   const d = await defaults();
   $('oT').checked = d.intended_enabled; $('oV').checked = d.velo_enabled; view = d.chart_view; tmode = d.target_mode; setSeg();
   $('oDRow').classList.toggle('hide', st.role !== 'owner'); $('oD').checked = false;
-  $('toRoster').classList.toggle('hide', !isStaff()); $('toRoster2').classList.toggle('hide', !isStaff());
+  $('toRoster2').classList.toggle('hide', !isStaff());
   $('noPlayersMsg').textContent = isStaff() ? 'Add your pitchers to the roster first.' : 'No pitchers yet. Ask a coach to add them to the roster.';
   $('toTeam').textContent = isStaff() ? 'Team & coaches' : 'Team & sign out';
 }
@@ -333,14 +335,15 @@ function refreshHome() {
   }
   const done = [...st.sessions.values()].filter(s => s._done)
     .sort((a, b) => (b.session_date + (b.created_at || b._t || '')).localeCompare(a.session_date + (a.created_at || a._t || '')));
-  $('hist').innerHTML = done.length ? done.slice(0, histLimit).map(s => {
+  $('hist').innerHTML = done.length ? done.slice(0, HIST_N).map(s => {
     const k = stats((s._pitches || []).map(rowToPitch));
     return `<button data-s="${esc(s.id)}"><span>${esc(new Date(s.session_date + 'T12:00').toLocaleDateString([], { month: 'short', day: 'numeric' }))} · ${esc(pname(player(s.player_id)))}${s.pen_type && s.pen_type !== 'Bullpen' ? ' · ' + esc(s.pen_type) : ''}</span><span>${s._dirty ? '<span class="pill wait">not uploaded</span> ' : ''}${k.n} P · ${k.sp}% K</span></button>`;
   }).join('') : '<p class="note">No pens yet.</p>';
-  $('histMore').classList.toggle('hide', done.length <= histLimit);
+  $('histMore').classList.toggle('hide', !done.length);
   for (const b of $('hist').querySelectorAll('button')) b.onclick = () => module.openSummary(st.sessions.get(b.dataset.s));
 }
-$('histMore').onclick = () => { histLimit += 25; refreshHome(); };
+$('histMore').onclick = () => module.openPens();
+$('toPens').onclick = () => module.openPens();
 function startLabel() { const p = player($('pSel').value); $('start').textContent = p ? `Start pen: ${pname(p)}` : 'Start pen'; }
 $('pSel').onchange = startLabel;
 function setSeg() {
@@ -366,18 +369,27 @@ $('start').onclick = async () => {
   await saveSession(s); module.startChart(s);
 };
 for (const b of document.querySelectorAll('[data-home]')) b.onclick = renderHome;
-$('toRoster').onclick = $('toRoster2').onclick = () => { if (isStaff()) { editing = null; renderRoster(); } };
+$('toRoster').onclick = () => { editing = null; rosterEdit = false; renderRoster(); };
+$('toRoster2').onclick = () => { if (isStaff()) { editing = null; rosterEdit = true; renderRoster(); } };
+$('rEdit').onclick = () => { rosterEdit = !rosterEdit; if (!rosterEdit) editing = null; renderRoster(); };
+$('rDone').onclick = () => { rosterEdit = false; editing = null; renderRoster(); };
 $('toTeam').onclick = renderTeam;
 
 // ---------------- roster
 let editing = null;
 function renderRoster() {
   show('vRoster'); renderPlayerList(); fillForm();
+  // the list is the point of this screen; adding/editing players is behind Edit roster (coaches only)
+  const open = isStaff() && (rosterEdit || !!editing || !st.players.length);
+  $('rEditCard').classList.toggle('hide', !open);
+  $('rEdit').classList.toggle('hide', !isStaff()); $('rEdit').textContent = open ? 'Done' : 'Edit roster';
 }
 function renderPlayerList() {
   const all = st.players.slice().sort((a, b) => (b.active !== false) - (a.active !== false) || (parseInt(a.jersey) || 999) - (parseInt(b.jersey) || 999));
-  const penCount = id => [...st.sessions.values()].filter(s => s.player_id === id && s._done !== false).length;
-  $('plist').innerHTML = all.length ? all.map(p => { const n = penCount(p.id); return `<button data-p="${esc(p.id)}" class="${p.active === false ? 'inactive' : ''}"><span>${esc(pname(p))}</span><span>${esc(p.throws || '?')}HP · ${n} ${n === 1 ? 'pen' : 'pens'}${p.active === false ? ' · inactive' : ''}${p._dirty ? ' <span class="pill wait">not uploaded</span>' : ''} ›</span></button>`; }).join('') : '<p class="note">No pitchers yet. Add them on the left.</p>';
+  const pensOf = id => [...st.sessions.values()].filter(s => s.player_id === id && s._done !== false);
+  const penCount = id => pensOf(id).length;
+  const lastPen = id => { const d = pensOf(id).map(s => s.session_date).sort().pop(); return d ? ' · last ' + new Date(d + 'T12:00').toLocaleDateString([], { month: 'short', day: 'numeric' }) : ''; };
+  $('plist').innerHTML = all.length ? all.map(p => { const n = penCount(p.id); return `<button data-p="${esc(p.id)}" class="${p.active === false ? 'inactive' : ''}"><span>${esc(pname(p))}</span><span>${esc(p.throws || '?')}HP · ${n} ${n === 1 ? 'pen' : 'pens'}${lastPen(p.id)}${p.active === false ? ' · inactive' : ''}${p._dirty ? ' <span class="pill wait">not uploaded</span>' : ''} ›</span></button>`; }).join('') : (isStaff() ? '<p class="note">No pitchers yet. Add them below.</p>' : '<p class="note">No pitchers yet.</p>');
   // tap a pitcher: his page with every pen and totals (Edit pitcher is on that page)
   for (const b of $('plist').querySelectorAll('button')) b.onclick = () => module.openPitcher(b.dataset.p);
 }

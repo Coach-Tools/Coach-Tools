@@ -71,7 +71,7 @@
 <section id="vHome" class="hide">
   <div id="instHome" class="inst-host"></div>
   <div class="sync" id="syncLine"><i></i><span id="syncText"></span><button class="sm" id="syncNow">Sync now</button></div>
-  <div class="nav2"><button id="toRoster">Roster</button><button id="toTeam">Team &amp; coaches</button></div>
+  <div class="nav2"><button id="toRoster">Pitchers</button><button id="toPens">Pens</button><button id="toTeam">Team &amp; coaches</button></div>
   <div class="home-grid">
     <div>
       <div class="card hide" id="resumeCard"></div>
@@ -91,14 +91,16 @@
         </div>
       </div>
     </div>
-    <div class="card"><h2>Past pens</h2><div class="list" id="hist"></div><button class="linkbtn hide" id="histMore">Show more</button></div>
+    <div class="card"><h2>Recent pens</h2><div class="list" id="hist"></div><button class="linkbtn hide" id="histMore">See all pens ›</button></div>
   </div>
 </section>
 
 <section id="vRoster" class="hide">
   <div class="nav2"><button data-home>‹ Back</button></div>
   <div class="home-grid">
-    <div class="card"><h2 id="pfHead">Add a pitcher</h2>
+    <div class="card"><div class="pnh"><h2 style="margin:0">Pitchers</h2><button class="sm" type="button" id="rEdit">Edit roster</button></div>
+      <p class="note" style="margin-top:4px">Tap a pitcher to see all his pens and totals.</p><div class="plist" id="plist"></div></div>
+    <div class="card hide" id="rEditCard"><h2 id="pfHead">Add a pitcher</h2>
       <form id="pForm" novalidate>
         <div class="row2"><div><label for="pFirst">First name</label><input id="pFirst" autocomplete="off" required></div><div><label for="pLast">Last name</label><input id="pLast" autocomplete="off"></div></div>
         <div class="row3"><div><label for="pNum">Jersey #</label><input id="pNum" inputmode="numeric"></div><div><label for="pThrows">Throws</label><select id="pThrows"><option>R</option><option>L</option></select></div><div><label for="pGrad">Grad year</label><input id="pGrad" inputmode="numeric" maxlength="4"></div></div>
@@ -108,13 +110,13 @@
       </form>
       <p class="err" id="pErr" role="alert"></p>
       <div class="bulk"><b>Adding a whole roster?</b><span>Paste it from a spreadsheet or upload a file.</span><button type="button" id="toImport">Import players</button></div>
+      <button class="linkbtn" type="button" id="rDone">Done editing</button>
     </div>
-    <div class="card"><h2>Roster</h2><p class="note" style="margin-top:0">Tap a pitcher to see all his pens and totals.</p><div class="plist" id="plist"></div></div>
   </div>
 </section>
 
 <section id="vImport" class="hide">
-  <div class="nav2"><button id="imBack">‹ Roster</button></div>
+  <div class="nav2"><button id="imBack">‹ Pitchers</button></div>
   <div class="card">
     <h2>Import players</h2>
     <p class="note" style="margin-top:0">Copy the rows from your spreadsheet (include the header row) and paste them below, or choose a CSV file. Columns it understands: First, Last (or one Name column), #, Throws (or B/T), Grad year (or Class of), and Pos. Nothing is added until you press the button at the bottom.</p>

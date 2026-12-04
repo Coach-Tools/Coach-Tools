@@ -5,6 +5,7 @@ import {
   ZX, ZB, ZT, BALL_R, XE, YE, cellOf, areaFromCells, isZone, inZone, missOf,
   rowToPitch, pitchToRow, stats,
 } from './geometry.js';
+import { pensToCSV, csvName } from './export.js';
 
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
@@ -35,7 +36,7 @@ const TEMPLATE = `
   <div class="fig"><svg id="sZone" viewBox="0 0 ${W} ${H}" role="img" aria-label="All pitches in this pen"></svg></div>
   <div class="card" style="margin-top:14px"><div class="scroll"><table id="sTab"></table></div>
     <p class="note" id="sNote"></p></div>
-  <div class="bar"><button id="copy">Copy CSV</button><button id="sDel">Delete pen</button></div>
+  <div class="bar"><button id="sPrint">Print / PDF</button><button id="sCsv">Download</button><button id="sDel">Delete pen</button></div>
   <p class="note" id="copied"></p>
 </section>
 <section id="vPitcher" class="hide">
@@ -43,7 +44,9 @@ const TEMPLATE = `
     <p class="note" id="anSub" style="margin:2px 0 10px"></p>
     <div class="seg" id="anRange" style="margin-bottom:8px"><button data-r="all">All</button><button data-r="7">7 days</button><button data-r="30">30 days</button><button data-r="90">90 days</button></div>
     <div class="row2"><div><label for="anFrom">From</label><input type="date" id="anFrom"></div><div><label for="anTo">To</label><input type="date" id="anTo"></div></div>
-    <div class="stats one" id="anStats" style="margin-top:12px"></div></div>
+    <div class="stats one" id="anStats" style="margin-top:12px"></div>
+    <div class="dlbar"><button class="sm" id="anCsv">Download spreadsheet</button><button class="sm" id="anPrint">Print / PDF</button></div>
+    <p class="note" id="anMsg" style="margin:6px 0 0"></p></div>
   <div class="card hide" id="anShare"><h2>Share with player</h2>
     <p class="note" style="margin-top:0">One link shows him all of his pens, including new ones as they're charted. No login. Anyone who has the link can see this pitcher's pens; turn it off anytime.</p>
     <div id="anShareBody"></div></div>
@@ -51,6 +54,16 @@ const TEMPLATE = `
   <div class="fig"><svg id="anZone" viewBox="0 0 ${W} ${H}" role="img" aria-label="Every pitch in this date range"></svg></div>
   <div class="card" style="margin-top:14px"><h2>By pitch type</h2><div class="scroll"><table id="anTab"></table></div><p class="note" id="anNote"></p></div>
   <div class="card"><h2>Pens</h2><div class="list" id="anPens"></div></div>
+</section>
+<section id="vPens" class="hide">
+  <div class="card sumcard">
+    <div class="seg" id="pnRange" style="margin-bottom:8px"><button data-r="1">Today</button><button data-r="7">7 days</button><button data-r="30">30 days</button><button data-r="90">90 days</button><button data-r="all">All</button></div>
+    <div class="row2"><div><label for="pnFrom">From</label><input type="date" id="pnFrom"></div><div><label for="pnTo">To</label><input type="date" id="pnTo"></div></div>
+    <label for="pnWho">Pitcher</label><select id="pnWho"></select>
+    <div class="stats one" id="pnStats" style="margin-top:12px"></div>
+    <div class="dlbar"><button class="sm" id="pnCsv">Download spreadsheet</button><button class="sm" id="pnPrint">Print / PDF</button></div>
+    <p class="note" id="pnMsg" style="margin:6px 0 0"></p></div>
+  <div class="card"><h2 id="pnHead">Pens</h2><div class="list" id="pnList"></div></div>
 </section>
 <div class="sheet hide" id="nSheet" role="dialog" aria-modal="true" aria-labelledby="nH">
   <div class="sheetin"><h2 id="nH">Pen notes</h2><p class="note" id="nWho" style="margin:0 0 8px"></p>
@@ -377,16 +390,61 @@ export function createBullpen(deps) {
     $('copied').textContent = '';
   }
   $('sF').onclick = e => { const f = e.target.dataset.f; if (!f) return; sumF = f === 'All' ? null : f; renderSum(); };
-  $('copy').onclick = async () => {
-    const s = sumSess, pl = deps.player(s.player_id) || {};
-    const rows = (s._pitches || []).slice().sort((a, b) => a.seq - b.seq);
-    const q = v => { v = String(v ?? ''); return /[",\n]/.test(v) ? '"' + v.replace(/"/g, '""') + '"' : v; };
-    const cols = ['seq', 'pitch_type', 'intended_x', 'intended_y', 'intended_x_min', 'intended_x_max', 'intended_y_min', 'intended_y_max', 'actual_x', 'actual_y', 'velo', 'result', 'result_overridden'];
-    const csv = ['date,pitcher,jersey,throws,pen_type,' + cols.join(',')]
-      .concat(rows.map(r => [s.session_date, [pl.first_name, pl.last_name].filter(Boolean).join(' '), pl.jersey, pl.throws, s.pen_type, ...cols.map(c => r[c])].map(q).join(','))).join('\n');
-    try { await navigator.clipboard.writeText(csv); $('copied').textContent = 'Copied. Paste into a sheet. Locations are zone coordinates (0–1 = inside the zone).'; }
-    catch (e) { $('copied').textContent = 'Copy was blocked on this device.'; }
-  };
+  $('sCsv').onclick = () => downloadPens([sumSess], [plainName(deps.player(sumSess.player_id) || {}), sumSess.session_date], $('copied'));
+  $('sPrint').onclick = () => printPens([sumSess]);
+
+  // ---------- downloads (CSV) and printing (one page per pen; the device's Print / Save as PDF)
+  const plainName = p => [p.first_name, p.last_name].filter(Boolean).join(' ');
+  const fmtDate = d => new Date(d + 'T12:00').toLocaleDateString([], { month: 'short', day: 'numeric', year: 'numeric' });
+  function downloadPens(pens, nameParts, msgEl) {
+    if (!pens.length) { if (msgEl) msgEl.textContent = 'No pens to download.'; return; }
+    const blob = new Blob([pensToCSV(pens, deps.player)], { type: 'text/csv;charset=utf-8' });
+    const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = csvName(nameParts);
+    document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 10000);
+    if (msgEl) msgEl.textContent = `Downloaded ${pens.length} ${pens.length === 1 ? 'pen' : 'pens'}. Opens in Excel, Google Sheets or Numbers.`;
+  }
+  function typeTable(ps, velo, tgt, zoneMode) {
+    const types = [...new Set(ps.map(p => p.type))];
+    const head = ['Type', 'P', 'K%'].concat(velo ? ['Avg', 'Top'] : [], tgt ? ['Miss', zoneMode ? 'Hit' : 'On tgt'] : []);
+    const row = (n, list) => { const q = stats(list); return [n, q.n, q.sp + '%'].concat(velo ? [q.av, q.top] : [], tgt ? [q.miss && q.miss + '"', q.on] : []); };
+    const rows = types.map(t => row(`<span class="dot" style="background:${COL[t] || '#888'}"></span>${esc(t)}`, ps.filter(p => p.type === t)));
+    rows.push(row('<b>Total</b>', ps));
+    return `<tr>${head.map(h => `<th>${h}</th>`).join('')}</tr>` + rows.map(r => `<tr>${r.map((c, i) => `<td>${i ? esc(c) : c}</td>`).join('')}</tr>`).join('');
+  }
+  function penSheet(s) {
+    const pl = deps.player(s.player_id) || {}, ps = (s._pitches || []).map(rowToPitch).sort((a, b) => a.seq - b.seq), k = stats(ps), v = view(s);
+    const zoneMode = s.target_mode === 'zone', tgt = s.intended_enabled && ps.some(p => p.t), velo = s.velo_enabled && ps.some(p => p.velo);
+    const team = deps.teamInfo ? deps.teamInfo() : {};
+    const cells = [[k.n, 'Pitches'], [k.sp + '%', 'Strike %']];
+    if (velo && k.top) cells.push([k.top, 'Top velo']);
+    if (tgt && k.miss) cells.push([k.miss + '"', 'Avg miss'], [k.on, zoneMode ? 'Hit %' : 'On spot']);
+    const chunks = (a, n) => { const k = Math.ceil(a.length / n) || 1; return Array.from({ length: n }, (_, i) => a.slice(i * k, i * k + k)).filter(c => c.length); };
+    const log = ps.map(p => { const m = p.t ? missOf(p.t, p.a) : null; return `<tr><td>${p.seq}</td><td><span class="dot" style="background:${COL[p.type] || '#888'}"></span>${esc(p.type)}</td><td>${p.velo ?? ''}</td><td>${p.res === 'S' ? 'K' : p.res === 'B' ? 'B' : ''}</td>${tgt ? `<td>${m ? (m.hit ? 'Hit' : m.d + '"') : ''}</td>` : ''}</tr>`; });
+    return `<section class="psheet">
+      <div class="ph"><span class="pht">${team.logo ? `<img src="${esc(team.logo)}" alt="">` : ''}${esc(team.name || '')}</span><span>Bullpen report</span></div>
+      <h1>${esc(pname(pl))}</h1>
+      <p class="psub">${esc([fmtDate(s.session_date), pl.throws ? pl.throws + 'HP' : '', s.pen_type || 'Bullpen', tgt ? (zoneMode ? 'Zone targets' : 'Spot targets') : '', v === 'pitcher' ? "Pitcher's view" : "Catcher's view"].filter(Boolean).join(' · '))}</p>
+      <div class="pgrid">
+        <svg class="pz" viewBox="0 0 ${W} ${H}" role="img" aria-label="Pitch locations">${zoneBase(v)}${ps.map(p => mark(p, v, { targets: true, num: true })).join('')}</svg>
+        <div><div class="pstats">${cells.map(([b, l]) => `<div><b>${esc(b)}</b>${l}</div>`).join('')}</div>
+          <table class="ptab">${typeTable(ps, velo, tgt, zoneMode)}</table>
+          <div class="pnotesP"><b>Notes</b><p>${esc(s.notes || '')}</p></div></div>
+      </div>
+      <div class="plogs">${chunks(log, 3).map(rows => `<table class="plog"><tr><th>#</th><th>Type</th><th>Velo</th><th>K/B</th>${tgt ? '<th>Miss</th>' : ''}</tr>${rows.join('')}</table>`).join('')}</div>
+    </section>`;
+  }
+  function printPens(pens) {
+    if (!pens.length) return;
+    COL = colors();
+    let area = document.getElementById('printArea');
+    if (!area) { area = document.createElement('div'); area.id = 'printArea'; document.body.append(area); }
+    const ordered = pens.slice().sort((a, b) => (a.session_date + (a.created_at || '')).localeCompare(b.session_date + (b.created_at || '')));
+    area.innerHTML = ordered.map(penSheet).join('');
+    const done = () => { area.innerHTML = ''; window.removeEventListener('afterprint', done); };
+    window.addEventListener('afterprint', done);
+    setTimeout(() => window.print(), 50);
+  }
+
   let delArm = null;
   $('sDel').onclick = () => {
     if (!delArm) { $('sDel').textContent = 'Tap again to delete'; delArm = setTimeout(() => { delArm = null; $('sDel').textContent = 'Delete pen'; }, 3000); return; }
@@ -487,6 +545,50 @@ export function createBullpen(deps) {
   $('anFrom').onchange = $('anTo').onchange = () => { anRangeKey = null; renderPitcher(); };
   $('anF').onclick = e => { const f = e.target.dataset.f; if (!f) return; anF = f === 'All' ? null : f; renderPitcher(); };
   $('anEdit').onclick = () => deps.editPlayer(anId);
+  const pitcherPens = () => { const from = $('anFrom').value, to = $('anTo').value; return deps.sessions().filter(s => s.player_id === anId && s._done !== false && (!from || s.session_date >= from) && (!to || s.session_date <= to)); };
+  $('anCsv').onclick = () => downloadPens(pitcherPens(), [plainName(deps.player(anId) || {}), $('anFrom').value, $('anTo').value && 'to-' + $('anTo').value], $('anMsg'));
+  $('anPrint').onclick = () => { const p = pitcherPens(); if (!p.length) { $('anMsg').textContent = 'No pens in this date range.'; return; } printPens(p); };
 
-  return { startChart, openSummary, openPitcher, isCharting: () => !!cur };
+  // ---------- Pens: every pen for the staff, by date range and pitcher, with totals
+  let pnKey = '7';
+  function pnSet(key) {
+    pnKey = key;
+    if (key === 'all') { $('pnFrom').value = ''; $('pnTo').value = ''; }
+    else { const d = new Date(); $('pnTo').value = iso(d); d.setDate(d.getDate() - (+key - 1)); $('pnFrom').value = iso(d); }
+  }
+  function openPens() {
+    COL = colors(); if (pnKey) pnSet(pnKey);
+    const ps = (deps.allPlayers ? deps.allPlayers() : deps.players()).slice().sort((a, b) => plainName(a).localeCompare(plainName(b)));
+    const was = $('pnWho').value;
+    $('pnWho').innerHTML = '<option value="">All pitchers</option>' + ps.map(p => `<option value="${esc(p.id)}">${esc(pname(p))}</option>`).join('');
+    if (ps.some(p => p.id === was)) $('pnWho').value = was;
+    $('pnMsg').textContent = '';
+    deps.show('vPens'); renderPens();
+  }
+  const pensShown = () => { const from = $('pnFrom').value, to = $('pnTo').value, who = $('pnWho').value;
+    return deps.sessions().filter(s => s._done !== false && (!who || s.player_id === who) && (!from || s.session_date >= from) && (!to || s.session_date <= to))
+      .sort((a, b) => (b.session_date + (b.created_at || b._t || '')).localeCompare(a.session_date + (a.created_at || a._t || ''))); };
+  function renderPens() {
+    deps.setHeader({ titleHtml: 'Pens', metaHtml: '<button class="hbtn" id="hDone">Done</button>', done: deps.exit });
+    for (const b of $('pnRange').children) b.setAttribute('aria-pressed', b.dataset.r === pnKey);
+    const pens = pensShown(), ps = pens.flatMap(s => (s._pitches || []).map(rowToPitch)), k = stats(ps);
+    const cells = [[pens.length, pens.length === 1 ? 'Pen' : 'Pens'], [new Set(pens.map(s => s.player_id)).size, 'Pitchers'], [k.n, 'Pitches'], [k.sp + '%', 'Strike %']];
+    if (ps.some(p => p.t)) cells.push([k.on, 'On target']);
+    $('pnStats').innerHTML = cells.map(([b, l]) => `<div><b>${esc(b)}</b>${l}</div>`).join('');
+    $('pnHead').textContent = pens.length ? `Pens (${pens.length})` : 'Pens';
+    $('pnList').innerHTML = pens.length ? pens.map(s => {
+      const q = penStats(s).k, pl = deps.player(s.player_id) || {};
+      const bits = [`${q.n} P`, `${q.sp}% K`, q.on ? q.on + ' tgt' : '', q.top ? 'top ' + q.top : ''].filter(Boolean).join(' · ');
+      return `<button data-s="${esc(s.id)}"><span>${esc(pname(pl))}${s._dirty ? ' <span class="pill wait">not uploaded</span>' : ''}</span><span>${esc(fmtDate(s.session_date))}</span><small class="pnote pstat">${esc(bits)}${s.pen_type && s.pen_type !== 'Bullpen' ? ' · ' + esc(s.pen_type) : ''}</small>${s.notes ? `<small class="pnote">${esc(s.notes.split('\n')[0].slice(0, 90))}</small>` : ''}</button>`;
+    }).join('') : '<p class="note">No pens in this date range.</p>';
+    for (const b of $('pnList').querySelectorAll('button')) b.onclick = () => openSummary(deps.sessions().find(x => x.id === b.dataset.s), { back: () => { deps.show('vPens'); renderPens(); } });
+  }
+  $('pnRange').onclick = e => { const r = e.target.dataset.r; if (!r) return; pnSet(r); renderPens(); };
+  $('pnFrom').onchange = $('pnTo').onchange = () => { pnKey = null; renderPens(); };
+  $('pnWho').onchange = () => renderPens();
+  $('pnCsv').onclick = () => { const who = $('pnWho').value; downloadPens(pensShown(), [who ? plainName(deps.player(who) || {}) : 'staff', $('pnFrom').value, $('pnTo').value && 'to-' + $('pnTo').value], $('pnMsg')); };
+  $('pnPrint').onclick = () => { const p = pensShown(); if (!p.length) { $('pnMsg').textContent = 'No pens in this date range.'; return; } printPens(p); };
+
+
+  return { startChart, openSummary, openPitcher, openPens, isCharting: () => !!cur };
 }
