@@ -183,10 +183,11 @@
         inv.accepted_at = new Date().toISOString(); store(db); return { data: inv.team_id, error: null };
       }
       // app admin: the creator of the first team (same as bullpen_admin_usage.sql's first admin)
+      const isAdm = () => !!me && (me.id === adminId() || (db.app_admin_emails || []).includes(me.email));
       const adminId = () => [...db.teams].sort((x, y) => String(x.created_at || '').localeCompare(String(y.created_at || '')))[0]?.created_by;
-      if (name === 'bullpen_is_admin') return { data: !!me && me.id === adminId(), error: null };
+      if (name === 'bullpen_is_admin') return { data: isAdm(), error: null };
       if (name === 'bullpen_admin_usage') {
-        if (!me || me.id !== adminId()) return { data: null, error: { message: 'Not allowed' } };
+        if (!isAdm()) return { data: null, error: { message: 'Not allowed' } };
         const wk = Date.now() - 7 * 864e5, mo = Date.now() - 30 * 864e5, ts = s => new Date(s.created_at || s.session_date).getTime();
         return { data: db.teams.map(t => {
           const S = db.bullpen_sessions.filter(s => s.team_id === t.id), M = db.team_members.filter(m => m.team_id === t.id);

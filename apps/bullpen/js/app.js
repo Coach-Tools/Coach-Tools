@@ -247,7 +247,7 @@ async function loadTeam(online) {
       if (!rows.length && st.user.anon) { // a charting device that was removed (or never finished joining)
         await kv.del('teamId'); return renderPin(teamId ? 'This device was removed from the team. Enter the charting code to set it up again.' : '');
       }
-      if (!rows.length) { show('vTeamNew'); if (note) { $('tErr').textContent = note; note = ''; } return; }
+      if (!rows.length) { showTeamNew(); if (note) { $('tErr').textContent = note; note = ''; } return; }
       const row = rows.find(r => r.team_id === teamId) || rows[0];
       teamId = row.team_id; role = row.role; team = { ...row.teams };
       const local = await kv.get('team:' + teamId);
@@ -256,7 +256,7 @@ async function loadTeam(online) {
     } catch (e) { console.warn('team load failed, using device copy', e); }
   }
   if (!team && teamId) { team = await kv.get('team:' + teamId); role = team?._role; }
-  if (!team) { if (!isOnline()) { renderLogin('Connect to WiFi once to load your team on this device.'); return; } if (st.user.anon) return renderPin(); show('vTeamNew'); return; }
+  if (!team) { if (!isOnline()) { renderLogin('Connect to WiFi once to load your team on this device.'); return; } if (st.user.anon) return renderPin(); showTeamNew(); return; }
   st.team = team; st.role = role || team._role;
   applyBrand(team.settings?.brand);
   st.players = (await kv.get('players:' + teamId)) || [];
@@ -548,7 +548,7 @@ const ago = iso => {
   return d <= 0 ? 'today' : d === 1 ? 'yesterday' : d < 30 ? `${d} days ago` : new Date(iso).toLocaleDateString();
 };
 async function renderAdmin() {
-  show('vAdmin');
+  show('vAdmin'); $('adBack').textContent = st.team ? '‹ Team & coaches' : '‹ Back';
   $('adList').innerHTML = '<p class="note" style="padding:0 4px">Loading…</p>';
   if (!isOnline()) { $('adList').innerHTML = '<p class="note" style="padding:0 4px">Connect to the internet to see usage.</p>'; return; }
   let rows;
@@ -565,9 +565,14 @@ async function renderAdmin() {
       ${r.owner_email ? `<p class="note" style="margin:8px 0 0">Owner: <a href="mailto:${esc(r.owner_email)}">${esc(r.owner_email)}</a>${r.last_pen ? ' · last pen ' + ago(r.last_pen) : ''}</p>` : ''}</div>`;
   }).join('') || '<p class="note" style="padding:0 4px">No teams yet.</p>';
 }
+function showTeamNew() {
+  show('vTeamNew'); $('adminNoTeam').classList.add('hide');
+  if (isOnline()) isAdmin().then(ok => $('adminNoTeam').classList.toggle('hide', !ok)).catch(() => {});
+}
 $('toAdmin').onclick = renderAdmin;
+$('toAdmin2').onclick = renderAdmin;
 $('adRefresh').onclick = renderAdmin;
-$('adBack').onclick = () => renderTeam();
+$('adBack').onclick = () => (st.team ? renderTeam() : showTeamNew());
 
 // ---------------- team look (owner): colors + logo
 let look = null, lookDirty = false;

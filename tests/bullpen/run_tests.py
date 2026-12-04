@@ -390,6 +390,22 @@ with sync_playwright() as pw:
     page.screenshot(path=f'{SHOTS}/17-app-usage.png', full_page=True)
     page.click('#adBack'); page.wait_for_selector('#vTeam:not(.hide)')
 
+    # admin account with no team: App usage is on the set-up-your-team screen
+    sdb = mockdb(page); sdb['app_admin_emails'] = ['admin@example.test']; seedA = json.dumps(json.dumps(sdb))
+    cA = browser.new_context(viewport={'width': 390, 'height': 844}, has_touch=True, is_mobile=True); setup(cA)
+    cA.add_init_script(f"if(!sessionStorage.getItem('seeded')){{localStorage.setItem('mockdb',{seedA});sessionStorage.setItem('seeded','1')}}")
+    pA = cA.new_page(); pA.goto(BASE + '/'); pA.wait_for_selector('#vLogin:not(.hide)')
+    pA.click('#lSwap'); pA.fill('#lEmail', 'admin@example.test'); pA.fill('#lPass', 'password123'); pA.click('#lGo')
+    pA.wait_for_selector('#vTeamNew:not(.hide)'); pA.wait_for_selector('#adminNoTeam:not(.hide)', timeout=5000)
+    pA.click('#toAdmin2'); pA.wait_for_selector('#adList .adteam')
+    check('Parkview Baseball' in pA.inner_text('#adList') and pA.inner_text('#adBack') == '‹ Back', 'admin with no team opens App usage from the set-up screen')
+    pA.click('#adBack'); pA.wait_for_selector('#vTeamNew:not(.hide)')
+    cA.close()
+    p2c = browser.new_context(); setup(p2c); x = p2c.new_page(); x.goto(BASE + '/'); x.wait_for_selector('#vLogin:not(.hide)')
+    x.click('#lSwap'); x.fill('#lEmail', 'nobody@example.test'); x.fill('#lPass', 'password123'); x.click('#lGo'); x.wait_for_selector('#vTeamNew:not(.hide)'); x.wait_for_timeout(500)
+    check(x.is_hidden('#adminNoTeam'), 'a new coach (not admin) does not see App usage')
+    p2c.close()
+
     # --- team look: colors + logo (owner)
     def png(w, h, rgba):
         import zlib, struct
