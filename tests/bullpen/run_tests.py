@@ -122,6 +122,21 @@ with sync_playwright() as pw:
     page.click('#log')
     check(page.locator('#types button[aria-pressed=true]').count() == 0, 'pitch type unselects after logging')
     check(page.is_visible('#missU'), 'Undo appears in the side panel after logging')
+    # real finger taps right after a zone drag (iPhone Safari used to drop the first one)
+    cdp = ctx.new_cdp_session(page)
+    def touch(pts):
+        cdp.send('Input.dispatchTouchEvent', {'type': 'touchStart', 'touchPoints': [{'x': pts[0][0], 'y': pts[0][1]}]})
+        for q in pts[1:]: cdp.send('Input.dispatchTouchEvent', {'type': 'touchMove', 'touchPoints': [{'x': q[0], 'y': q[1]}]})
+        cdp.send('Input.dispatchTouchEvent', {'type': 'touchEnd', 'touchPoints': []}); page.wait_for_timeout(150)
+    def mid(sel): b = page.locator(sel).bounding_box(); return (b['x'] + b['width'] / 2, b['y'] + b['height'] / 2)
+    a, b = inch(page, -6, 36), inch(page, 6, 26)
+    touch([a] + [(a[0] + (b[0] - a[0]) * k / 8, a[1] + (b[1] - a[1]) * k / 8) for k in range(1, 9)])
+    touch([mid('#types button[data-t=SL]')])
+    check(page.get_attribute('#types button[data-t=SL]', 'aria-pressed') == 'true', 'one finger tap picks the pitch type right after dragging a target')
+    touch([mid('#veloRow button[data-v]:nth-child(3)')]); on = page.locator('#veloRow button[aria-pressed=true]').count()
+    touch([mid('#veloRow button[data-v]:nth-child(3)')]); off = page.locator('#veloRow button[aria-pressed=true]').count()
+    check(on == 1 and off == 0, 'each finger tap on a velo counts once (on, then off)')
+    touch([mid('#swap')]); cdp.detach()
     # pitch 2: reuse target, miss high
     page.click('#swap'); tap(page, 0, 30); page.click('#types button[data-t=FB]'); page.click('#log')
     # pitch 3: single box "bury it" curveball

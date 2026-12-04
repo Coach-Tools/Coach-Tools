@@ -269,26 +269,39 @@ export function createBullpen(deps) {
     draft.res = null; hideToast(); renderChart();
   });
   zone.addEventListener('pointercancel', () => { drag = null; pend = null; });
-  $('types').onclick = e => {
+  // iPhone/iPad Safari can drop the "click" for the first tap after a drag on the zone,
+  // so charting buttons act when a finger lifts (and ignore the click that may follow).
+  function onTap(el, fn) {
+    let down = null, done = 0;
+    el.addEventListener('pointerdown', e => { down = e.pointerType === 'mouse' ? null : { x: e.clientX, y: e.clientY, t: e.target }; });
+    el.addEventListener('pointercancel', () => { down = null; });
+    el.addEventListener('pointerup', e => {
+      const d = down; down = null;
+      if (!d || Math.hypot(e.clientX - d.x, e.clientY - d.y) > 12) return;
+      done = Date.now(); fn({ target: d.t });
+    });
+    el.addEventListener('click', e => { const skip = done && Date.now() - done < 700; done = 0; if (!skip) fn(e); });
+  }
+  onTap($('types'), e => {
     if (e.target.dataset.add) { $('addRow').classList.remove('hide'); $('newT').focus(); return; }
     const t = e.target.dataset.t; if (!t) return;
     if (t !== draft.type) { const had = draft.type; draft.type = t; if (had) draft.velo = null; if (draft.velo == null) vBase = null; }
     renderChart();
-  };
-  $('veloRow').onclick = e => {
+  });
+  onTap($('veloRow'), e => {
     const d = e.target.dataset;
     if (d.sh) { vBase += +d.sh; renderChart(); return; }
     if (d.v) { const v = +d.v; draft.velo = draft.velo === v ? null : v; renderChart(); }
-  };
-  $('call').onclick = () => {
+  });
+  onTap($('call'), () => {
     if (!draft.a) return; const auto = inZone(draft.a) ? 'S' : 'B', now = draft.res || auto, nx = now === 'S' ? 'B' : 'S';
     draft.res = nx === auto ? null : nx; renderChart();
-  };
-  $('swap').onclick = () => {
+  });
+  onTap($('swap'), () => {
     if ($('swap').classList.contains('reuse')) { const l = pitches.filter(p => p.t).pop(); if (l) { draft.t = { ...l.t }; draft.fresh = null; } }
     else { draft.t = null; draft.a = null; draft.res = null; }
     renderChart();
-  };
+  });
   function hideToast() { clearTimeout(toastTimer); if (justLogged) { justLogged = false; if (cur) renderMiss(); } }
   $('log').onclick = () => {
     const auto = inZone(draft.a) ? 'S' : 'B';
