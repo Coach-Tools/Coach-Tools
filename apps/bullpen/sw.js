@@ -2,7 +2,7 @@
 // App files: network first when online (so updates arrive), cached copy when offline.
 // Supabase library + fonts: cached after the first visit.
 // Supabase API calls (sign-in, uploads) are never cached.
-const VERSION = 'bullpen-v15';
+const VERSION = 'bullpen-v16';
 const SHELL = [
   '/', '/index.html', '/styles.css', '/config.js', '/manifest.webmanifest',
   '/js/app.js', '/js/sync.js', '/js/store.js', '/js/importer.js', '/js/brand.js', '/js/install.js', '/player.html', '/js/player.js',

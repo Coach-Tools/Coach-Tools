@@ -194,3 +194,9 @@ input[type=color]{padding:3px;height:44px;cursor:pointer}
 #sNotesTx{margin:4px 0 0;white-space:pre-wrap;line-height:1.45}
 .list button{flex-wrap:wrap}.pnote{flex-basis:100%;color:var(--mute);font-weight:400;font-size:13px;text-align:left;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 #nText{font:16px/1.45 Barlow,system-ui,sans-serif;white-space:pre-wrap}
+/* app usage (admin) */
+#vAdmin .nav2{display:flex;justify-content:space-between;align-items:center}
+.adhead{display:flex;justify-content:space-between;align-items:flex-start;gap:10px}.adhead h2{margin:0}.adhead .note{margin:2px 0 0}
+.adstats{margin-top:10px}
+.pill.ok{background:color-mix(in srgb,var(--grass) 16%,transparent);color:var(--grass-ink,var(--grass))}
+#adTotals,.adstats{display:grid;grid-template-columns:repeat(auto-fill,minmax(90px,1fr));gap:8px}

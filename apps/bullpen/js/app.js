@@ -1,6 +1,6 @@
 // Bullpen app shell: sign-in, team, roster, start/resume pens, history, sync.
 // The charting + summary screens live in modules/bullpen and get everything through deps.
-import { sb, isOnline, myTeams, createTeam, acceptInvite, createInvite, openInvites, deleteInvite, memberCount, sync, getPlayerLink, createPlayerLink, revokePlayerLink, charterSignIn, charterJoin, charterInfo, setCharterCode, charterDevices, removeMember } from './sync.js';
+import { sb, isOnline, myTeams, createTeam, acceptInvite, createInvite, openInvites, deleteInvite, memberCount, sync, getPlayerLink, createPlayerLink, revokePlayerLink, charterSignIn, charterJoin, charterInfo, setCharterCode, charterDevices, removeMember, isAdmin, adminUsage } from './sync.js';
 import { kv, sessions as sessStore, askPersist, persistent } from './store.js';
 import { createBullpen } from '../modules/bullpen/charting.js';
 import { stats, rowToPitch } from '../modules/bullpen/geometry.js';
@@ -19,7 +19,7 @@ const st = { user: null, team: null, role: null, players: [], sessions: new Map(
 let module = null, histLimit = 25;
 
 // ---------------- views + header
-const VIEWS = ['vBoot', 'vLogin', 'vTeamNew', 'vHome', 'vRoster', 'vTeam', 'vChart', 'vSum', 'vPitcher', 'vImport', 'vPin'];
+const VIEWS = ['vBoot', 'vLogin', 'vTeamNew', 'vHome', 'vRoster', 'vTeam', 'vChart', 'vSum', 'vPitcher', 'vImport', 'vPin', 'vAdmin'];
 function show(id) {
   for (const v of VIEWS) $(v)?.classList.toggle('hide', v !== id);
   document.body.classList.toggle('charting', id === 'vChart');
@@ -475,6 +475,8 @@ async function renderTeam() {
   $('tmInfo').textContent = [st.team.school, roleText, st.user?.email].filter(Boolean).join(' · ');
   $('inviteCard').classList.toggle('hide', st.role !== 'owner');
   $('devChartNote').classList.toggle('hide', !st.user?.anon);
+  $('adminCard').classList.add('hide');
+  if (!st.user?.anon && isOnline()) isAdmin().then(ok => $('adminCard').classList.toggle('hide', !ok)).catch(() => {});
   renderLook();
   renderPinCard();
   $('devInfo').innerHTML = `Pens save on this device first and upload when it's online. ${persistent() ? '' : '<b>This browser is not keeping data between visits; use a normal (not private) window.</b> '}` +
@@ -538,6 +540,34 @@ $('pinForm').onsubmit = async e => {
   try { await setCharterCode(st.team.id, code); $('pinNew').value = ''; await renderPinCard(); }
   catch (err) { $('pinErr').textContent = err.message; }
 };
+
+// ---------------- app usage (app admin only; the database refuses everyone else)
+const ago = iso => {
+  if (!iso) return 'never';
+  const d = Math.floor((Date.now() - new Date(iso)) / 864e5);
+  return d <= 0 ? 'today' : d === 1 ? 'yesterday' : d < 30 ? `${d} days ago` : new Date(iso).toLocaleDateString();
+};
+async function renderAdmin() {
+  show('vAdmin');
+  $('adList').innerHTML = '<p class="note" style="padding:0 4px">Loading…</p>';
+  if (!isOnline()) { $('adList').innerHTML = '<p class="note" style="padding:0 4px">Connect to the internet to see usage.</p>'; return; }
+  let rows;
+  try { rows = await adminUsage(); } catch (e) { $('adList').innerHTML = `<p class="err" style="padding:0 4px">${esc(e.message)}</p>`; return; }
+  const week = r => +r.pens_7d > 0;
+  const sum = k => rows.reduce((n, r) => n + (+r[k] || 0), 0);
+  $('adAsOf').textContent = 'As of ' + new Date().toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' });
+  $('adTotals').innerHTML = [[rows.length, 'Teams'], [rows.filter(week).length, 'Charting this week'], [sum('pens_7d'), 'Pens this week'], [sum('pens'), 'Pens total'], [sum('coaches'), 'Coaches'], [sum('devices'), 'Devices']]
+    .map(([v, l]) => `<div><b>${v}</b><span>${l}</span></div>`).join('');
+  $('adList').innerHTML = rows.map(r => {
+    const status = week(r) ? '<span class="pill ok">Charting</span>' : +r.pens > 0 ? '<span class="pill wait">Quiet this week</span>' : +r.pitchers > 0 ? '<span class="pill">Set up, no pens yet</span>' : '<span class="pill">Just signed up</span>';
+    return `<div class="card adteam"><div class="adhead"><div><h2>${esc(r.name)}</h2><p class="note">${esc([r.school, 'signed up ' + new Date(r.created_at).toLocaleDateString(), 'active ' + ago(r.last_active)].filter(Boolean).join(' · '))}</p></div>${status}</div>
+      <div class="stats adstats">${[[r.pens_7d, 'Pens 7 days'], [r.pens_30d, 'Pens 30 days'], [r.pens, 'Pens total'], [r.pitches, 'Pitches'], [r.pitchers, 'Pitchers'], [r.coaches, 'Coaches'], [r.devices, 'Devices']].map(([v, l]) => `<div><b>${+v || 0}</b><span>${l}</span></div>`).join('')}</div>
+      ${r.owner_email ? `<p class="note" style="margin:8px 0 0">Owner: <a href="mailto:${esc(r.owner_email)}">${esc(r.owner_email)}</a>${r.last_pen ? ' · last pen ' + ago(r.last_pen) : ''}</p>` : ''}</div>`;
+  }).join('') || '<p class="note" style="padding:0 4px">No teams yet.</p>';
+}
+$('toAdmin').onclick = renderAdmin;
+$('adRefresh').onclick = renderAdmin;
+$('adBack').onclick = () => renderTeam();
 
 // ---------------- team look (owner): colors + logo
 let look = null, lookDirty = false;

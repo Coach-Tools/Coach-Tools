@@ -166,6 +166,15 @@
     <div class="lookbar"><button class="go" type="button" id="bSave">Save</button><button class="linkbtn" type="button" id="bReset">Default colors</button></div>
     <p class="err" id="bErr" role="alert"></p>
   </div>
+  <div class="card hide" id="adminCard"><h2>App usage</h2><p class="note" style="margin-top:0">Only you see this: which teams signed up and whether they're charting.</p>
+    <button type="button" id="toAdmin">Open App usage</button></div>
+</section>
+
+<section id="vAdmin" class="hide">
+  <div class="nav2"><button id="adBack">‹ Team & coaches</button><button id="adRefresh" class="sm">Refresh</button></div>
+  <div class="card"><h2>App usage</h2><p class="note" style="margin-top:0" id="adAsOf"></p><div class="stats" id="adTotals"></div></div>
+  <div id="adList"></div>
+  <p class="note" style="padding:0 4px">Counts only. Other teams' players, pens and notes are never shown here.</p>
 </section>
 
 </main>

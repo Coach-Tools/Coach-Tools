@@ -354,7 +354,7 @@ with sync_playwright() as pw:
     }""")
     check(res['playerBlocked'] and res['penStillThere'] and res['teamBlocked'], f'charter: database blocks roster edits, deleting a coach pen, and creating teams {res}')
     p3.click('#toTeam'); p3.wait_for_selector('#vTeam:not(.hide)')
-    check(p3.is_visible('#devChartNote') and p3.is_hidden('#pinCard') and p3.is_hidden('#inviteCard'), 'charting device: no PIN or invite cards, sign-out warning shown')
+    check(p3.is_visible('#devChartNote') and p3.is_hidden('#pinCard') and p3.is_hidden('#inviteCard') and p3.is_hidden('#adminCard'), 'charting device: no PIN or invite cards, sign-out warning shown')
     # owner sees the device and removes it; the device is sent back to the PIN screen
     page.evaluate(f"localStorage.setItem('mockdb', {json.dumps(json.dumps(mockdb(p3)))})")
     page.click('#vTeam [data-home]'); page.click('#toTeam'); page.wait_for_selector('#pinDevs .devs')
@@ -380,6 +380,15 @@ with sync_playwright() as pw:
     p6.click('#kBack'); p6.wait_for_selector('#vLogin:not(.hide)')
     check(p6.evaluate("!localStorage.getItem('bullpen-auth')"), 'backing out of the PIN screen signs the device out')
     ctx6.close()
+
+    # --- app usage: only the app admin (first team's creator) sees it
+    page.wait_for_selector('#adminCard:not(.hide)', timeout=5000)
+    page.click('#toAdmin'); page.wait_for_selector('#vAdmin:not(.hide)'); page.wait_for_selector('#adList .adteam')
+    at = page.inner_text('#vAdmin')
+    check('Parkview Baseball' in at and 'Pens this week' in at and 'Owner:' in at, 'admin sees App usage with each team and totals')
+    check('Lost arm slot' not in at and 'Jake' not in at, 'App usage shows counts only (no players or notes)')
+    page.screenshot(path=f'{SHOTS}/17-app-usage.png', full_page=True)
+    page.click('#adBack'); page.wait_for_selector('#vTeam:not(.hide)')
 
     # --- team look: colors + logo (owner)
     def png(w, h, rgba):

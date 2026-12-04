@@ -88,6 +88,10 @@ export async function removeMember(teamId, userId) {
   must(await sb.from('team_members').delete().eq('team_id', teamId).eq('user_id', userId));
 }
 
+// ---- app admin (the coach who runs the app): per-team counts only
+export async function isAdmin() { const { data, error } = await sb.rpc('bullpen_is_admin'); return !error && data === true; }
+export async function adminUsage() { return must(await sb.rpc('bullpen_admin_usage')) || []; }
+
 export async function memberCount(teamId) {
   return must(await sb.from('team_members').select('user_id').eq('team_id', teamId)).length;
 }

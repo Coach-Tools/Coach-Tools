@@ -182,6 +182,23 @@
         if (!db.team_members.some(m => m.team_id === inv.team_id && m.user_id === me.id)) db.team_members.push({ team_id: inv.team_id, user_id: me.id, role: inv.role });
         inv.accepted_at = new Date().toISOString(); store(db); return { data: inv.team_id, error: null };
       }
+      // app admin: the creator of the first team (same as bullpen_admin_usage.sql's first admin)
+      const adminId = () => [...db.teams].sort((x, y) => String(x.created_at || '').localeCompare(String(y.created_at || '')))[0]?.created_by;
+      if (name === 'bullpen_is_admin') return { data: !!me && me.id === adminId(), error: null };
+      if (name === 'bullpen_admin_usage') {
+        if (!me || me.id !== adminId()) return { data: null, error: { message: 'Not allowed' } };
+        const wk = Date.now() - 7 * 864e5, mo = Date.now() - 30 * 864e5, ts = s => new Date(s.created_at || s.session_date).getTime();
+        return { data: db.teams.map(t => {
+          const S = db.bullpen_sessions.filter(s => s.team_id === t.id), M = db.team_members.filter(m => m.team_id === t.id);
+          return { id: t.id, name: t.name, school: t.school || null, created_at: t.created_at || new Date().toISOString(),
+            owner_email: (db.users.find(u => u.id === t.created_by) || {}).email || null,
+            coaches: M.filter(m => m.role !== 'charter').length, devices: M.filter(m => m.role === 'charter').length,
+            pitchers: db.players.filter(p => p.team_id === t.id && p.active !== false).length,
+            pens: S.length, pens_7d: S.filter(s => ts(s) > wk).length, pens_30d: S.filter(s => ts(s) > mo).length,
+            pitches: db.bullpen_pitches.filter(x => x.team_id === t.id).length,
+            last_pen: S.length ? S.map(s => s.created_at).sort().pop() : null, last_active: new Date().toISOString() };
+        }), error: null };
+      }
       // charting code: same rules as bullpen_charter_code.sql
       const norm = c => String(c || '').replace(/[^A-Za-z0-9]/g, '').toUpperCase();
       if (name === 'bullpen_charter_set_code') {
