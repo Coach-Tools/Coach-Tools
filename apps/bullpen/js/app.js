@@ -554,12 +554,13 @@ async function renderAdmin() {
   let rows;
   try { rows = await adminUsage(); } catch (e) { $('adList').innerHTML = `<p class="err" style="padding:0 4px">${esc(e.message)}</p>`; return; }
   const week = r => +r.pens_7d > 0;
-  const sum = k => rows.reduce((n, r) => n + (+r[k] || 0), 0);
+  const real = rows.filter(r => !r.admin_team);   // your own demo team stays out of the totals
+  const sum = k => real.reduce((n, r) => n + (+r[k] || 0), 0);
   $('adAsOf').textContent = 'As of ' + new Date().toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' });
-  $('adTotals').innerHTML = [[rows.length, 'Teams'], [rows.filter(week).length, 'Charting this week'], [sum('pens_7d'), 'Pens this week'], [sum('pens'), 'Pens total'], [sum('coaches'), 'Coaches'], [sum('devices'), 'Devices']]
+  $('adTotals').innerHTML = [[real.length, 'Teams'], [real.filter(week).length, 'Charting this week'], [sum('pens_7d'), 'Pens this week'], [sum('pens'), 'Pens total'], [sum('coaches'), 'Coaches'], [sum('devices'), 'Devices']]
     .map(([v, l]) => `<div><b>${v}</b><span>${l}</span></div>`).join('');
   $('adList').innerHTML = rows.map(r => {
-    const status = week(r) ? '<span class="pill ok">Charting</span>' : +r.pens > 0 ? '<span class="pill wait">Quiet this week</span>' : +r.pitchers > 0 ? '<span class="pill">Set up, no pens yet</span>' : '<span class="pill">Just signed up</span>';
+    const status = r.admin_team ? '<span class="pill">Your demo team</span>' : week(r) ? '<span class="pill ok">Charting</span>' : +r.pens > 0 ? '<span class="pill wait">Quiet this week</span>' : +r.pitchers > 0 ? '<span class="pill">Set up, no pens yet</span>' : '<span class="pill">Just signed up</span>';
     return `<div class="card adteam"><div class="adhead"><div><h2>${esc(r.name)}</h2><p class="note">${esc([r.school, 'signed up ' + new Date(r.created_at).toLocaleDateString(), 'active ' + ago(r.last_active)].filter(Boolean).join(' · '))}</p></div>${status}</div>
       <div class="stats adstats">${[[r.pens_7d, 'Pens 7 days'], [r.pens_30d, 'Pens 30 days'], [r.pens, 'Pens total'], [r.pitches, 'Pitches'], [r.pitchers, 'Pitchers'], [r.coaches, 'Coaches'], [r.devices, 'Devices']].map(([v, l]) => `<div><b>${+v || 0}</b><span>${l}</span></div>`).join('')}</div>
       ${r.owner_email ? `<p class="note" style="margin:8px 0 0">Owner: <a href="mailto:${esc(r.owner_email)}">${esc(r.owner_email)}</a>${r.last_pen ? ' · last pen ' + ago(r.last_pen) : ''}</p>` : ''}</div>`;

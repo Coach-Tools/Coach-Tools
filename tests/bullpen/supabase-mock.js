@@ -191,7 +191,8 @@
         const wk = Date.now() - 7 * 864e5, mo = Date.now() - 30 * 864e5, ts = s => new Date(s.created_at || s.session_date).getTime();
         return { data: db.teams.map(t => {
           const S = db.bullpen_sessions.filter(s => s.team_id === t.id), M = db.team_members.filter(m => m.team_id === t.id);
-          return { id: t.id, name: t.name, school: t.school || null, created_at: t.created_at || new Date().toISOString(),
+          const adm = db.team_members.some(m => m.team_id === t.id && m.role === 'owner' && (db.users.find(u => u.id === m.user_id) || {}).email && (db.app_admin_emails || []).includes(db.users.find(u => u.id === m.user_id).email));
+          return { admin_team: adm, id: t.id, name: t.name, school: t.school || null, created_at: t.created_at || new Date().toISOString(),
             owner_email: (db.users.find(u => u.id === t.created_by) || {}).email || null,
             coaches: M.filter(m => m.role !== 'charter').length, devices: M.filter(m => m.role === 'charter').length,
             pitchers: db.players.filter(p => p.team_id === t.id && p.active !== false).length,
