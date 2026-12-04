@@ -222,26 +222,3 @@ input[type=color]{padding:3px;height:44px;cursor:pointer}
 /* downloads / print buttons */
 .dlbar{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px}.dlbar button{flex:1 1 140px}
 .pstat{color:var(--ink)!important}
-/* printing: one page per pen, only the print area shows */
-#printArea{display:none}
-@media print{
-  @page{size:letter;margin:.45in}
-  html,body{background:#fff!important}
-  body>*:not(#printArea){display:none!important}
-  #printArea{display:block;--ink:#141a22;--mute:#4a5462;--line:#c9d1dc;--zone:#f3f5f8;--box:#eef1f5;--card:#fff;--bg:#fff;color:#141a22;font-family:Barlow,system-ui,sans-serif}
-  #printArea *{-webkit-print-color-adjust:exact;print-color-adjust:exact}
-  .psheet{break-after:page;page-break-after:always}
-  .psheet:last-child{break-after:auto;page-break-after:auto}
-  .ph{display:flex;justify-content:space-between;align-items:center;border-bottom:2px solid #141a22;padding-bottom:6px;font-size:12px;font-weight:700;text-transform:uppercase;letter-spacing:.08em;color:#4a5462}
-  .pht{display:flex;align-items:center;gap:8px}.pht img{height:28px;max-width:60px;object-fit:contain}
-  .psheet h1{margin:10px 0 0;font:800 30px/1.1 "Barlow Condensed",Barlow,sans-serif}
-  .psub{margin:2px 0 10px;font-size:13px;color:#4a5462}
-  .pgrid{display:grid;grid-template-columns:3.1in 1fr;gap:16px;align-items:start}
-  .pz{width:3.1in;height:auto;border:1px solid #c9d1dc;border-radius:6px}
-  .pstats{display:flex;flex-wrap:wrap;gap:6px 16px;margin-bottom:8px}.pstats div{font-size:11px;color:#4a5462}.pstats b{display:block;font-size:20px;color:#141a22}
-  .ptab,.plog{border-collapse:collapse;width:100%;font-size:11.5px}.ptab th,.ptab td,.plog th,.plog td{border-bottom:1px solid #c9d1dc;padding:3px 5px;text-align:left}
-  .ptab th,.plog th{font-size:10.5px;color:#4a5462}
-  .pnotesP{margin-top:10px;border:1px solid #c9d1dc;border-radius:6px;padding:6px 8px;min-height:1.1in;font-size:12px}.pnotesP p{margin:4px 0 0;white-space:pre-wrap}
-  .plogs{display:grid;grid-template-columns:repeat(3,1fr);gap:12px;margin-top:12px;align-items:start}
-  .plog .dot{width:8px;height:8px}
-}

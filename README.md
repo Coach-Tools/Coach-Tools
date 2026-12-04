@@ -75,7 +75,7 @@ Team & coaches → **Team look** (owner): pick a top bar color and a button colo
 - **Pitchers** (top button): every pitcher with his pen count and last pen; tap one for all his pens and totals. Adding, editing and importing players is behind **Edit roster** (coaches only).
 - **Pens** (top button, or "See all pens" on home): every pen for the staff, filtered by Today / 7 / 30 / 90 days / dates and by pitcher, with totals.
 - **Download spreadsheet** (Pens, a pitcher's page, or a pen summary): a CSV, one row per pitch, in inches (miss distance and direction, location), with the pen's notes; opens in Excel, Google Sheets or Numbers.
-- **Print / PDF** (same places): one page per pen (plot, stats, pitch-type table, notes, every pitch), using the device's Print / Save as PDF. "Print today's pens" = Pens → Today → Print.
+- **Print / PDF** (same places): the app makes a PDF, one Letter page per pen (plot, stats, pitch-type table, notes, every pitch). On an iPhone/iPad/Android it opens the share sheet (Print, Save to Files, Messages, AirDrop); on a computer it downloads the PDF. "Print today's pens" = Pens → Today → Print / PDF.
 
 ### App usage (admin)
 **App usage** shows up only for the app's admin account(s) (listed in `private.app_admins`): on Team & coaches, or on the set-up-your-team screen for an admin account with no team. It lists every team with counts: coaches, charting devices, pitchers, pens (7 days / 30 days / total), pitches, last active, and the owner's email. Never other teams' players, pens or notes. To add an admin: `insert into private.app_admins (user_id) select id from auth.users where email = '…';` in the Supabase SQL editor (remove one with `delete from private.app_admins where user_id = (select id from auth.users where email = '…');`).
@@ -102,8 +102,9 @@ Rules for new tables: prefix with the tool name, `team_id` on every row, RLS on,
 node tests/bullpen/geometry.test.mjs                    # zone math matches the database
 node tests/bullpen/importer.test.mjs                    # roster import reads spreadsheets/CSVs
 node tests/bullpen/export.test.mjs                      # spreadsheet download
+node tests/bullpen/pdf.test.mjs                         # pen report PDF
 pip install playwright && playwright install chromium
-python3 tests/bullpen/run_tests.py                       # 140 browser checks: phone + iPad, offline, invites, import, code charting, team look, pitcher page, player links
+python3 tests/bullpen/run_tests.py                       # 141 browser checks: phone + iPad, offline, invites, import, code charting, team look, pitcher page, player links
 ```
 The browser tests swap the Supabase library for `tests/bullpen/supabase-mock.js`, a stand-in that follows the same rules as the real database, so they run with no internet.
 
