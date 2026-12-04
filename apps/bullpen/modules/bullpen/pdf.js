@@ -17,7 +17,7 @@ export const textWidth = (s, size, bold) => String(s ?? '').split('').reduce((w,
   w + (/[0-9]/.test(c) ? 0.556 : /[ il.,'|!:;]/.test(c) ? 0.28 : /[mwMW@%]/.test(c) ? 0.85 : /[A-Z]/.test(c) ? 0.68 : 0.53) * (bold ? 1.06 : 1), 0) * size;
 
 class Pdf {
-  constructor() { this.pages = []; }
+  constructor() { this.pages = []; this.img = null; }
   page() { this.c = []; this.pages.push(this.c); return this; }
   Y(y) { return PH - y; }                         // draw with y measured from the top
   fill(hex) { this.c.push(rgb(hex) + ' rg'); return this; }
@@ -33,6 +33,8 @@ class Pdf {
       `${f2(cx + k)} ${f2(y - r)} ${f2(cx + r)} ${f2(y - k)} ${f2(cx + r)} ${f2(y)} c ${mode}`);
     return this;
   }
+  // a JPEG (bytes) placed with its top-left at x,y, w x h points
+  image(x, y, w, h) { if (this.img) this.c.push(`q ${f2(w)} 0 0 ${f2(h)} ${f2(x)} ${f2(this.Y(y + h))} cm /Im1 Do Q`); return this; }
   text(x, y, s, size = 10, { bold = false, color = '#141a22', align = 'left' } = {}) {
     const w = textWidth(s, size, bold), xx = align === 'right' ? x - w : align === 'center' ? x - w / 2 : x;
     this.c.push(`BT /${bold ? 'F2' : 'F1'} ${f2(size)} Tf ${rgb(color)} rg ${f2(xx)} ${f2(this.Y(y))} Td (${pdfText(s)}) Tj ET`);
@@ -44,10 +46,15 @@ class Pdf {
     const catalog = add(''), pagesId = add('');
     const fr = add('<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>');
     const fb = add('<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold /Encoding /WinAnsiEncoding >>');
+    let im = null;
+    if (this.img) {
+      const j = this.img, raw = Array.from(j.jpeg, c => String.fromCharCode(c)).join('');
+      im = add(`<< /Type /XObject /Subtype /Image /Width ${j.w} /Height ${j.h} /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode /Length ${raw.length} >>\nstream\n${raw}\nendstream`);
+    }
     const kids = this.pages.map(ops => {
       const stream = ops.join('\n');
       const cs = add(`<< /Length ${stream.length} >>\nstream\n${stream}\nendstream`);
-      return add(`<< /Type /Page /Parent ${pagesId} 0 R /MediaBox [0 0 ${PW} ${PH}] /Resources << /Font << /F1 ${fr} 0 R /F2 ${fb} 0 R >> >> /Contents ${cs} 0 R >>`);
+      return add(`<< /Type /Page /Parent ${pagesId} 0 R /MediaBox [0 0 ${PW} ${PH}] /Resources << /Font << /F1 ${fr} 0 R /F2 ${fb} 0 R >>${im ? ` /XObject << /Im1 ${im} 0 R >>` : ''} >> /Contents ${cs} 0 R >>`);
     });
     objs[catalog - 1] = `<< /Type /Catalog /Pages ${pagesId} 0 R >>`;
     objs[pagesId - 1] = `<< /Type /Pages /Kids [${kids.map(k => k + ' 0 R').join(' ')}] /Count ${kids.length} >>`;
@@ -134,11 +141,12 @@ function table(d, x, y, cols, rows, size = 8.5, rh = 13) {
 }
 
 /**
- * pens: session rows with _pitches. o: { player(id), team: name, colors: {type: hex}, viewOf(session) }
+ * pens: session rows with _pitches. o: { player(id), team: name, colors: {type: hex}, viewOf(session), logo?: {jpeg, w, h} }
  * Returns the PDF as bytes (Uint8Array). Oldest pen first.
  */
 export function pensToPDF(pens, o) {
   const d = new Pdf(); d.col = o.colors || {};
+  if (o.logo && o.logo.jpeg && o.logo.w > 0 && o.logo.h > 0) d.img = o.logo;   // { jpeg: Uint8Array, w, h } pixels
   const sorted = pens.slice().sort((a, b) => (a.session_date + (a.created_at || '')).localeCompare(b.session_date + (b.created_at || '')));
   for (const s of sorted) {
     const pl = o.player(s.player_id) || {}, ps = (s._pitches || []).map(rowToPitch).sort((a, b) => a.seq - b.seq), k = stats(ps);
@@ -146,7 +154,9 @@ export function pensToPDF(pens, o) {
     const view = (o.viewOf && o.viewOf(s)) || 'catcher';
     const header = cont => {
       d.page();
-      d.text(40, 44, String(o.team || '').toUpperCase(), 8.5, { bold: true, color: MUTE });
+      let tx = 40;
+      if (d.img) { const h = 26, w = Math.min(70, h * d.img.w / d.img.h); d.image(40, 46 - h, w, h); tx = 40 + w + 8; }
+      d.text(tx, 44, String(o.team || '').toUpperCase(), 8.5, { bold: true, color: MUTE });
       d.text(PW - 40, 44, 'BULLPEN REPORT', 8.5, { bold: true, color: MUTE, align: 'right' });
       d.stroke(INK, 1.4).line(40, 51, PW - 40, 51);
       d.text(40, 78, nameOf(pl) + (cont ? ' (continued)' : ''), 21, { bold: true });

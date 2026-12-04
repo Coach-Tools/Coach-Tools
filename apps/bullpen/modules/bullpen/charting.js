@@ -354,7 +354,7 @@ export function createBullpen(deps) {
   // ---------- summary
   let sumBack = null;
   function openSummary(s, opts = {}) {
-    sumSess = s; sumF = null; COL = colors(); sumBack = opts.back || null;
+    sumSess = s; sumF = null; COL = colors(); prepLogo(); sumBack = opts.back || null;
     sumPitches = (s._pitches || []).map(rowToPitch).sort((a, b) => a.seq - b.seq);
     const types = [...new Set(sumPitches.map(p => p.type))];
     $('sF').innerHTML = ['All', ...types].map(t => `<button data-f="${esc(t)}" style="border-color:${COL[t] || '#888'}">${esc(t)}</button>`).join('');
@@ -406,11 +406,30 @@ export function createBullpen(deps) {
   }
   // Print / PDF: the app makes the PDF itself (iPhone/iPad home-screen apps can't open a print dialog),
   // then hands it to the share sheet (Print, Save to Files, Messages, AirDrop) on phones/iPads, or downloads it.
+  // the team logo as a JPEG for the PDF, made ahead of time so the tap goes straight to the share sheet
+  let logoFor = null, logoJpeg = null;
+  function prepLogo() {
+    const src = deps.teamInfo ? (deps.teamInfo() || {}).logo : null;
+    if (src === logoFor) return; logoFor = src; logoJpeg = null;
+    if (!src) return;
+    const img = new Image();
+    img.onload = () => {
+      if (logoFor !== src) return;
+      const sc = Math.min(1, 300 / Math.max(img.naturalWidth, img.naturalHeight)), w = Math.max(1, Math.round(img.naturalWidth * sc)), h = Math.max(1, Math.round(img.naturalHeight * sc));
+      const c = document.createElement('canvas'); c.width = w; c.height = h;
+      const x = c.getContext('2d'); x.fillStyle = '#ffffff'; x.fillRect(0, 0, w, h); x.drawImage(img, 0, 0, w, h);
+      const b = atob(c.toDataURL('image/jpeg', 0.9).split(',')[1]), u = new Uint8Array(b.length);
+      for (let i = 0; i < b.length; i++) u[i] = b.charCodeAt(i);
+      logoJpeg = { jpeg: u, w, h };
+    };
+    img.src = src;
+  }
   async function printPens(pens, nameParts, msgEl) {
     if (!pens.length) { if (msgEl) msgEl.textContent = 'No pens in this date range.'; return; }
     COL = colors();
     const team = deps.teamInfo ? deps.teamInfo() : {};
-    const bytes = pensToPDF(pens, { player: deps.player, team: team.name || '', colors: COL, viewOf: s => view(s) });
+    prepLogo();
+    const bytes = pensToPDF(pens, { player: deps.player, team: team.name || '', colors: COL, viewOf: s => view(s), logo: logoJpeg });
     const name = csvName(nameParts).replace(/\.csv$/, '.pdf');
     const file = new File([bytes], name, { type: 'application/pdf' });
     const touch = navigator.maxTouchPoints > 0 && /iPhone|iPad|iPod|Android|Macintosh/.test(navigator.userAgent);
@@ -434,7 +453,7 @@ export function createBullpen(deps) {
   const iso = d => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
   let anId = null, anF = null, anRangeKey = 'all';
   function openPitcher(playerId) {
-    anId = playerId; anF = null; COL = colors();
+    anId = playerId; anF = null; COL = colors(); prepLogo();
     if (!anRangeKey) anRangeKey = 'all';
     setRange(anRangeKey);
     deps.show('vPitcher'); renderPitcher(); renderShare();
@@ -536,7 +555,7 @@ export function createBullpen(deps) {
     else { const d = new Date(); $('pnTo').value = iso(d); d.setDate(d.getDate() - (+key - 1)); $('pnFrom').value = iso(d); }
   }
   function openPens() {
-    COL = colors(); if (pnKey) pnSet(pnKey);
+    COL = colors(); prepLogo(); if (pnKey) pnSet(pnKey);
     const ps = (deps.allPlayers ? deps.allPlayers() : deps.players()).slice().sort((a, b) => plainName(a).localeCompare(plainName(b)));
     const was = $('pnWho').value;
     $('pnWho').innerHTML = '<option value="">All pitchers</option>' + ps.map(p => `<option value="${esc(p.id)}">${esc(pname(p))}</option>`).join('');
