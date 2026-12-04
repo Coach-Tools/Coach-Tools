@@ -200,3 +200,22 @@ input[type=color]{padding:3px;height:44px;cursor:pointer}
 .adstats{margin-top:10px}
 .pill.ok{background:color-mix(in srgb,var(--grass) 16%,transparent);color:var(--grass-ink,var(--grass))}
 #adTotals,.adstats{display:grid;grid-template-columns:repeat(auto-fill,minmax(90px,1fr));gap:8px}
+/* Team & coaches: compact settings list */
+.tmhead{padding:2px 4px 10px}.tmhead h2{margin:0;font-size:24px}.tmhead .note{margin:2px 0 0}
+.setlist{background:var(--card);border:1px solid var(--line);border-radius:14px;overflow:hidden}
+.set{display:block;border-top:1px solid var(--line)}.setlist>.set:first-child,.setlist>.hide+.set{border-top:0}
+.set>summary,.setlink{list-style:none;display:flex;align-items:center;gap:10px;padding:12px 16px;min-height:50px;box-sizing:border-box;cursor:pointer;font-weight:600;font-size:17px}
+.set>summary::-webkit-details-marker{display:none}
+.set>summary::after,.setlink::after{content:'›';color:var(--mute);font-size:22px;line-height:1;transition:transform .15s}
+.set[open]>summary::after{transform:rotate(90deg)}
+.set .val{margin-left:auto;color:var(--mute);font-weight:500;font-size:15px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:60%;display:flex;align-items:center;gap:6px}
+.setlink{width:100%;background:none;border:0;border-top:1px solid var(--line);border-radius:0;color:inherit;text-align:left;font:inherit;font-weight:600;font-size:17px;justify-content:flex-start}
+.setbody{padding:0 16px 14px}
+.setbody .note{font-size:14px}
+.coderow{margin:6px 0 10px;font-size:16px}.coderow b{font-size:18px;margin-right:6px}
+.sub{font-size:13px;font-weight:700;text-transform:uppercase;letter-spacing:.06em;color:var(--mute);margin:14px 0 2px}
+.devs>div{padding:4px 0}.devs button.sm,.rowbtns .sm{min-height:36px;padding:4px 12px;font-size:15px}
+.rowbtns{display:flex;gap:6px;flex:none}
+.devs .invite{display:block;font-size:12px;word-break:break-all;background:none;padding:0;margin:0}
+.sw{display:inline-block;width:18px;height:18px;border-radius:50%;border:1px solid var(--line)}.swl{height:22px;max-width:40px;object-fit:contain}
+.setbody .err:empty{display:none}

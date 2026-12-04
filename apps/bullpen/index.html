@@ -137,39 +137,51 @@
 
 <section id="vTeam" class="hide">
   <div class="nav2"><button data-home>‹ Back</button></div>
-  <div class="card"><h2 id="tmName"></h2><p class="note" id="tmInfo" style="margin-top:0"></p></div>
-  <div class="card hide" id="pinCard"><h2>Charting devices</h2>
-    <p class="note" style="margin-top:0">For the bullpen iPad or a player's phone: on the sign-in screen they tap <b>Chart a pen</b> and enter your charting code. Charting devices can chart pens and fix their own pens only (no roster, no deleting, no settings).</p>
-    <div id="pinInfo"></div>
-    <form id="pinForm" novalidate class="hide"><label for="pinNew" id="pinLabel">Choose a charting code</label>
-      <div class="pinrow"><input id="pinNew" autocomplete="off" autocapitalize="off" spellcheck="false" maxlength="40" placeholder="e.g. Parkview26"><button type="submit" id="pinSave">Save code</button></div>
-      <p class="note" style="margin:6px 0 0">4–30 letters and numbers; capitals and spaces don't matter. Changing it doesn't sign out devices already set up. Remove them below.</p>
-    </form>
-    <p class="err" id="pinErr" role="alert"></p>
-    <div id="pinDevs"></div>
+  <div class="tmhead"><h2 id="tmName"></h2><p class="note" id="tmInfo"></p></div>
+  <div class="setlist">
+    <details class="set hide" id="pinCard"><summary><span>Charting code</span><span class="val" id="pinVal"></span></summary>
+      <div class="setbody">
+        <p class="note" style="margin-top:0">Players tap <b>Chart a pen</b> on the sign-in screen and type this code. They can chart and fix their own pens only.</p>
+        <div id="pinInfo"></div>
+        <form id="pinForm" novalidate class="hide"><label for="pinNew" id="pinLabel" class="vh">Charting code</label>
+          <div class="pinrow"><input id="pinNew" autocomplete="off" autocapitalize="off" spellcheck="false" maxlength="40" placeholder="e.g. Parkview27"><button type="submit" id="pinSave">Save</button></div>
+          <p class="note" style="margin:4px 0 0">4–30 letters and numbers. Changing it doesn't sign out devices already set up.</p>
+        </form>
+        <p class="err" id="pinErr" role="alert"></p>
+        <div id="pinDevs"></div>
+      </div>
+    </details>
+    <details class="set" id="inviteCard"><summary><span>Coaches</span><span class="val" id="iVal">Invite</span></summary>
+      <div class="setbody">
+        <p class="note" style="margin-top:0">Coaches get full access: roster, every pen, player links. They sign up with this email, then open the link you send.</p>
+        <form id="iForm" novalidate><label for="iEmail" class="vh">Coach's email</label>
+          <div class="pinrow"><input id="iEmail" type="email" autocomplete="off" placeholder="Coach's email"><button type="submit">Invite</button></div></form>
+        <p class="err" id="iErr" role="alert"></p>
+        <div id="iList"></div>
+      </div>
+    </details>
+    <details class="set hide" id="lookCard"><summary><span>Team look</span><span class="val" id="lookVal"></span></summary>
+      <div class="setbody">
+        <div class="lookgrid">
+          <div><label for="bPrimary">Top bar</label><input type="color" id="bPrimary"></div>
+          <div><label for="bAccent">Buttons</label><input type="color" id="bAccent"></div>
+          <div><label for="bLogoFile">Logo</label><div class="logorow"><div class="logobox"><img id="bLogoImg" alt="Logo preview" class="hide"><span id="bLogoNone">None</span></div>
+            <div class="logobtns"><label class="filebtn sm" for="bLogoFile">Choose</label><input type="file" id="bLogoFile" accept="image/png,image/jpeg,image/webp"><button type="button" class="linkbtn hide" id="bLogoRm">Remove</button></div></div></div>
+        </div>
+        <div class="bprev" id="bPrevBar" aria-label="Preview"><img id="bPrevLogo" class="hide" alt=""><span id="bPrevName"></span><span id="bPrevBtn">Start pen</span></div>
+        <div class="lookbar"><button class="go" type="button" id="bSave">Save</button><button class="linkbtn" type="button" id="bReset">Default colors</button></div>
+        <p class="err" id="bErr" role="alert"></p>
+      </div>
+    </details>
+    <details class="set" id="devCard"><summary><span>This device</span><span class="val" id="devVal"></span></summary>
+      <div class="setbody">
+        <p class="note" id="devInfo" style="margin-top:0"></p>
+        <p class="note hide" id="devChartNote"><b>This is a charting device.</b> Signing out removes it from the team; you'd need the charting code again.</p>
+        <button data-signout type="button">Sign out</button>
+      </div>
+    </details>
+    <button type="button" class="set setlink hide" id="adminCard"><span id="toAdmin">App usage</span><span class="val">Only you see this</span></button>
   </div>
-  <div class="card" id="inviteCard"><h2>Invite a coach</h2>
-    <p class="note" style="margin-top:0">Coaches get full access to the team: roster, every pen, player links. They create an account with this email, then open the link you send them.</p>
-    <form id="iForm" novalidate><label for="iEmail">Email</label><input id="iEmail" type="email" autocomplete="off">
-      <button class="go" type="submit" style="margin-top:10px">Create invite link</button></form>
-    <p class="err" id="iErr" role="alert"></p>
-    <div id="iList"></div>
-  </div>
-  <div class="card"><h2>This device</h2><p class="note" id="devInfo" style="margin-top:0"></p><p class="note hide" id="devChartNote" style="margin-top:0"><b>This is a charting device.</b> Signing out removes it from the team; you'd need the team code and PIN again.</p>
-    <button data-signout type="button">Sign out</button></div>
-  <div class="card hide" id="lookCard"><h2>Team look</h2>
-    <div class="lookgrid">
-      <div><label for="bPrimary">Top bar</label><input type="color" id="bPrimary"></div>
-      <div><label for="bAccent">Buttons</label><input type="color" id="bAccent"></div>
-      <div><label for="bLogoFile">Logo</label><div class="logorow"><div class="logobox"><img id="bLogoImg" alt="Logo preview" class="hide"><span id="bLogoNone">None</span></div>
-        <div class="logobtns"><label class="filebtn sm" for="bLogoFile">Choose</label><input type="file" id="bLogoFile" accept="image/png,image/jpeg,image/webp"><button type="button" class="linkbtn hide" id="bLogoRm">Remove</button></div></div></div>
-    </div>
-    <div class="bprev" id="bPrevBar" aria-label="Preview"><img id="bPrevLogo" class="hide" alt=""><span id="bPrevName"></span><span id="bPrevBtn">Start pen</span></div>
-    <div class="lookbar"><button class="go" type="button" id="bSave">Save</button><button class="linkbtn" type="button" id="bReset">Default colors</button></div>
-    <p class="err" id="bErr" role="alert"></p>
-  </div>
-  <div class="card hide" id="adminCard"><h2>App usage</h2><p class="note" style="margin-top:0">Only you see this: which teams signed up and whether they're charting.</p>
-    <button type="button" id="toAdmin">Open App usage</button></div>
 </section>
 
 <section id="vAdmin" class="hide">

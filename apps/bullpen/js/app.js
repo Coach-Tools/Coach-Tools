@@ -471,8 +471,9 @@ function flashRoster(msg) {
 async function renderTeam() {
   show('vTeam');
   $('tmName').textContent = st.team.name;
-  const roleText = { owner: 'You are the team owner', coach: 'You are a team coach', charter: 'Charting device: chart pens only (roster, deleting pens and team settings are for coaches)' }[st.role] || '';
-  $('tmInfo').textContent = [st.team.school, roleText, st.user?.email].filter(Boolean).join(' · ');
+  const roleText = { owner: 'Owner', coach: 'Coach', charter: 'Charting device' }[st.role] || '';
+  $('tmInfo').textContent = [st.team.school, roleText].filter(Boolean).join(' · ');
+  $('devVal').textContent = st.user?.anon ? 'Charting device' : (st.user?.email || '');
   $('inviteCard').classList.toggle('hide', st.role !== 'owner');
   $('devChartNote').classList.toggle('hide', !st.user?.anon);
   $('adminCard').classList.add('hide');
@@ -484,14 +485,14 @@ async function renderTeam() {
   if (st.role === 'owner' && isOnline()) {
     try {
       const n = await memberCount(st.team.id);
-      $('tmInfo').textContent += ` · ${n} ${n === 1 ? 'person' : 'people'} on this team`;
+      $('iVal').textContent = `${n} on the team`;
       renderInvites(await openInvites(st.team.id));
     } catch (e) { $('iList').innerHTML = ''; }
   } else $('iList').innerHTML = st.role === 'owner' ? '<p class="note">Connect to the internet to manage invites.</p>' : '';
 }
 const inviteLink = token => `${location.origin}/?invite=${token}`;
 function renderInvites(list) {
-  $('iList').innerHTML = list.length ? '<h2 style="font-size:20px;margin-top:14px">Waiting to join</h2>' + list.map(i => `<div style="margin-bottom:12px"><b>${esc(i.email)}</b> <span class="pill">${i.role === 'charter' ? 'charter' : 'coach'}</span><div class="invite">${esc(inviteLink(i.token))}</div><div class="bar"><button data-copy="${esc(i.token)}">Copy link</button><button data-del="${esc(i.id)}">Cancel invite</button></div></div>`).join('') : '';
+  $('iList').innerHTML = list.length ? '<div class="sub">Waiting to join</div><div class="devs">' + list.map(i => `<div><span>${esc(i.email)}<small class="invite">${esc(inviteLink(i.token))}</small></span><span class="rowbtns"><button class="sm" data-copy="${esc(i.token)}">Copy link</button><button class="sm" data-del="${esc(i.id)}">Cancel</button></span></div>`).join('') + '</div>' : '';
   for (const b of $('iList').querySelectorAll('[data-copy]')) b.onclick = async () => { try { await navigator.clipboard.writeText(inviteLink(b.dataset.copy)); b.textContent = 'Copied'; } catch (e) { b.textContent = 'Copy blocked: select the link'; } };
   for (const b of $('iList').querySelectorAll('[data-del]')) b.onclick = async () => { await deleteInvite(b.dataset.del); renderTeam(); };
 }
@@ -514,21 +515,23 @@ async function renderPinCard() {
   try { [info, devs] = await Promise.all([charterInfo(st.team.id), charterDevices(st.team.id)]); }
   catch (e) { $('pinInfo').innerHTML = `<p class="err">${esc(e.message)}</p>`; return; }
   const on = info?.enabled && info?.code;
+  $('pinVal').textContent = on ? info.code : 'Off';
   $('pinInfo').innerHTML = on
-    ? `<div class="note">Charting code</div><div class="code" id="pinCode">${esc(info.code)}</div>${owner ? '<p class="note" style="margin-top:0"><button class="linkbtn" type="button" id="pinOff">Turn off charting devices</button></p>' : ''}`
-    : `<p class="note"><b>Not set up yet.</b> ${owner ? 'Choose a code your players will type, like your team name and year.' : 'The team owner can turn this on.'}</p>`;
+    ? `<p class="coderow">Code: <b id="pinCode">${esc(info.code)}</b>${owner ? ' <button class="linkbtn" type="button" id="pinOff">Turn off</button>' : ''}</p>`
+    : `<p class="note"><b>Off.</b> ${owner ? 'Pick a code your players will remember, like your team name and year.' : 'The team owner can turn this on.'}</p>`;
   if (owner) {
     $('pinForm').classList.remove('hide');
     $('pinLabel').textContent = on ? 'Change the code' : 'Choose a charting code';
+    $('pinNew').placeholder = on ? 'New code' : 'e.g. Parkview27';
     if (!on && !$('pinNew').value) $('pinNew').value = (st.team.name.split(/\s+/)[0] || '') + String(new Date().getFullYear() + (new Date().getMonth() >= 6 ? 1 : 0)).slice(2);
     if ($('pinOff')) $('pinOff').onclick = async e => {
       const b = e.currentTarget;
-      if (!b.dataset.arm) { b.dataset.arm = 1; b.textContent = 'Tap again: no new devices can join (devices already set up stay until you remove them)'; return; }
+      if (!b.dataset.arm) { b.dataset.arm = 1; b.textContent = 'Tap again to turn off (set-up devices stay until removed)'; return; }
       try { await setCharterCode(st.team.id, null); renderPinCard(); } catch (err) { $('pinErr').textContent = err.message; }
     };
   }
-  $('pinDevs').innerHTML = devs.length ? '<h2 style="font-size:20px;margin:14px 0 0">Set up on</h2><div class="devs">' + devs.map(d => `<div><span>${esc(d.label || 'Charting device')}<small>since ${esc(new Date(d.joined_at).toLocaleDateString())}</small></span>${owner ? `<button type="button" data-rm="${esc(d.user_id)}">Remove</button>` : ''}</div>`).join('') + '</div>'
-    : (on ? '<p class="note">No devices set up yet.</p>' : '');
+  $('pinDevs').innerHTML = devs.length ? '<div class="sub">Set up on</div><div class="devs">' + devs.map(d => `<div><span>${esc(d.label || 'Charting device')}<small>since ${esc(new Date(d.joined_at).toLocaleDateString())}</small></span>${owner ? `<button class="sm" type="button" data-rm="${esc(d.user_id)}">Remove</button>` : ''}</div>`).join('') + '</div>'
+    : (on ? '<p class="note" style="margin-bottom:0">No devices set up yet.</p>' : '');
   for (const b of $('pinDevs').querySelectorAll('[data-rm]')) b.onclick = async () => {
     if (!b.dataset.arm) { b.dataset.arm = 1; b.textContent = 'Tap to confirm'; return; }
     try { await removeMember(st.team.id, b.dataset.rm); renderPinCard(); } catch (err) { $('pinErr').textContent = err.message; }
@@ -570,7 +573,7 @@ function showTeamNew() {
   show('vTeamNew'); $('adminNoTeam').classList.add('hide');
   if (isOnline()) isAdmin().then(ok => $('adminNoTeam').classList.toggle('hide', !ok)).catch(() => {});
 }
-$('toAdmin').onclick = renderAdmin;
+$('adminCard').onclick = renderAdmin;
 $('toAdmin2').onclick = renderAdmin;
 $('adRefresh').onclick = renderAdmin;
 $('adBack').onclick = () => (st.team ? renderTeam() : showTeamNew());
@@ -586,6 +589,7 @@ function renderLook() {
 }
 function drawLook() {
   $('bPrimary').value = look.primary; $('bAccent').value = look.accent;
+  $('lookVal').innerHTML = `<i class="sw" style="background:${look.primary}"></i><i class="sw" style="background:${look.accent}"></i>${look.logo ? `<img class="swl" src="${look.logo}" alt="">` : ''}`;
   $('bLogoImg').classList.toggle('hide', !look.logo); $('bLogoNone').classList.toggle('hide', !!look.logo); $('bLogoRm').classList.toggle('hide', !look.logo);
   $('bPrevLogo').classList.toggle('hide', !look.logo);
   if (look.logo) { $('bLogoImg').src = look.logo; $('bPrevLogo').src = look.logo; }

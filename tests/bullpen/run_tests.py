@@ -15,6 +15,9 @@ SHOTS = os.environ.get('SHOTS', '/tmp/bullpen-shots')
 os.makedirs(SHOTS, exist_ok=True)
 results = []
 
+def opn(pg):  # Team & coaches rows are collapsed; open them all
+    pg.evaluate("document.querySelectorAll('#vTeam details').forEach(d => d.open = true)")
+
 def check(cond, msg):
     results.append((bool(cond), msg))
     print(('PASS ' if cond else 'FAIL ') + msg, flush=True)
@@ -198,7 +201,7 @@ with sync_playwright() as pw:
     check(len(mockdb(page)['bullpen_sessions']) == 1, 'deleted pen removed from the database')
 
     # --- invite a second coach
-    page.click('#toTeam'); page.fill('#iEmail', 'pitching@parkview.test'); page.click('#iForm button[type=submit]')
+    page.click('#toTeam'); opn(page); page.fill('#iEmail', 'pitching@parkview.test'); page.click('#iForm button[type=submit]')
     page.wait_for_selector('.invite')
     link = page.inner_text('.invite')
     check('/?invite=' in link, 'invite link created')
@@ -296,9 +299,9 @@ with sync_playwright() as pw:
 
     # --- charting device: coach-chosen charting code (no email account)
     page.goto(BASE + '/'); page.wait_for_selector('#vHome:not(.hide)')
-    page.click('#toTeam'); page.wait_for_selector('#pinForm:not(.hide)')
-    check(page.locator('#iRole').count() == 0 and page.inner_text('#inviteCard h2') == 'Invite a coach', 'invites are coach-only (no email charter option)')
-    check('Not set up yet' in page.inner_text('#pinInfo') and page.input_value('#pinNew').startswith('Parkview'), f"charting code starts off, with a suggested code ({page.input_value('#pinNew')})")
+    page.click('#toTeam'); opn(page); page.wait_for_selector('#pinForm:not(.hide)')
+    check(page.locator('#iRole').count() == 0 and page.inner_text('#inviteCard summary').startswith('Coaches'), 'invites are coach-only (no email charter option)')
+    check(page.inner_text('#pinVal') == 'Off' and page.input_value('#pinNew').startswith('Parkview'), f"charting code starts off, with a suggested code ({page.input_value('#pinNew')})")
     page.fill('#pinNew', 'ab'); page.click('#pinSave')
     check('4 to 30' in page.inner_text('#pinErr'), 'too-short code is refused')
     page.fill('#pinNew', 'Parkview26'); page.click('#pinSave'); page.wait_for_selector('#pinCode')
@@ -353,11 +356,11 @@ with sync_playwright() as pw:
       return { playerBlocked: !!a.error, teamBlocked: !!t.error, penStillThere: after.bullpen_sessions.some(s => s.id === coachPen.id) };
     }""")
     check(res['playerBlocked'] and res['penStillThere'] and res['teamBlocked'], f'charter: database blocks roster edits, deleting a coach pen, and creating teams {res}')
-    p3.click('#toTeam'); p3.wait_for_selector('#vTeam:not(.hide)')
+    p3.click('#toTeam'); opn(p3); p3.wait_for_selector('#vTeam:not(.hide)')
     check(p3.is_visible('#devChartNote') and p3.is_hidden('#pinCard') and p3.is_hidden('#inviteCard') and p3.is_hidden('#adminCard'), 'charting device: no PIN or invite cards, sign-out warning shown')
     # owner sees the device and removes it; the device is sent back to the PIN screen
     page.evaluate(f"localStorage.setItem('mockdb', {json.dumps(json.dumps(mockdb(p3)))})")
-    page.click('#vTeam [data-home]'); page.click('#toTeam'); page.wait_for_selector('#pinDevs .devs')
+    page.click('#vTeam [data-home]'); page.click('#toTeam'); opn(page); page.wait_for_selector('#pinDevs .devs')
     check('Bullpen iPad' in page.inner_text('#pinDevs'), 'owner sees the charting device by name')
     page.click('#pinDevs [data-rm]'); page.click('#pinDevs [data-rm]'); page.wait_for_timeout(300)
     check('No devices set up yet' in page.inner_text('#pinDevs'), 'owner removed the device')
@@ -370,7 +373,7 @@ with sync_playwright() as pw:
     check('Too many wrong codes' in p3.inner_text('#kErr'), 'right code still refused while this device is locked')
     ctx3.close()
     # turning charting devices off: no new devices
-    page.click('#pinOff'); page.click('#pinOff'); page.wait_for_selector('#pinInfo:has-text("Not set up yet")')
+    page.click('#pinOff'); page.click('#pinOff'); page.wait_for_selector('#pinVal:text-is("Off")')
     ctx6 = browser.new_context(viewport={'width': 390, 'height': 760}, has_touch=True, is_mobile=True)
     setup(ctx6); seed6 = json.dumps(json.dumps(mockdb(page)))
     ctx6.add_init_script(f"if(!sessionStorage.getItem('seeded')){{localStorage.setItem('mockdb',{seed6});sessionStorage.setItem('seeded','1')}}")
@@ -401,7 +404,7 @@ with sync_playwright() as pw:
     check('Parkview Baseball' in pA.inner_text('#adList') and pA.inner_text('#adBack') == '‹ Back', 'admin with no team opens App usage from the set-up screen')
     pA.click('#adBack'); pA.wait_for_selector('#vTeamNew:not(.hide)')
     pA.fill('#tName', 'Demo Devils'); pA.click('#vTeamNew .go'); pA.wait_for_selector('#vHome:not(.hide)')
-    pA.click('#toTeam'); pA.wait_for_selector('#adminCard:not(.hide)', timeout=5000)
+    pA.click('#toTeam'); opn(pA); pA.wait_for_selector('#adminCard:not(.hide)', timeout=5000)
     pA.click('#toAdmin'); pA.wait_for_selector('#adList .adteam')
     check('Your demo team' in pA.inner_text('#adList') and pA.inner_text('#adTotals').startswith('1'), 'admin with a demo team: App usage on Team & coaches, demo team labeled and left out of totals')
     cA.close()
@@ -434,7 +437,7 @@ with sync_playwright() as pw:
     page.reload(); page.wait_for_selector('#vHome:not(.hide)')
     check(page.evaluate("getComputedStyle(document.querySelector('.go')).backgroundColor") == 'rgb(91, 42, 134)', 'button color sticks after reopening')
     page.screenshot(path=f'{SHOTS}/14-home-branded.png')
-    page.click('#toTeam'); page.wait_for_selector('#lookCard:not(.hide)')
+    page.click('#toTeam'); opn(page); page.wait_for_selector('#lookCard:not(.hide)')
     page.click('#bLogoRm'); page.click('#bReset'); page.click('#bSave'); page.wait_for_selector('#hLogo.hide', state='attached', timeout=3000); page.wait_for_timeout(1500)
     check(page.evaluate("getComputedStyle(document.querySelector('header')).backgroundColor") == 'rgb(31, 79, 143)' and page.is_hidden('#hLogo'), 'back to default colors, logo removed')
 
@@ -448,7 +451,7 @@ with sync_playwright() as pw:
     page.click('#end'); page.click('#end'); page.wait_for_selector('#vHome:not(.hide)')
     page.wait_for_timeout(800); nsess = len(mockdb(page)['bullpen_sessions'])
     check(page.locator('#hist button').count() == nsess, f'ending an empty pen discards it ({page.locator("#hist button").count()} in history, {nsess} in database)')
-    page.click('#toTeam'); page.click('#vTeam [data-signout]'); page.wait_for_selector('#vLogin:not(.hide)')
+    page.click('#toTeam'); opn(page); page.click('#vTeam [data-signout]'); page.wait_for_selector('#vLogin:not(.hide)')
     page.fill('#lEmail', 'coach@parkview.test'); page.fill('#lPass', 'wrongpass1'); page.click('#lGo'); page.wait_for_timeout(300)
     check('Invalid login' in page.inner_text('#lErr'), 'wrong password shows an error')
     page.fill('#lPass', 'password123'); page.click('#lGo'); page.wait_for_selector('#vHome:not(.hide)')
